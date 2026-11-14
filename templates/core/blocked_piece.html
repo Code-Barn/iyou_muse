@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+
+{% block title %}Access Restricted — Youth Ring-Fence — iyou_muse{% endblock %}
+
+{% block content %}
+<div class="max-w-md mx-auto py-16 text-center space-y-4">
+  <div class="w-16 h-16 mx-auto rounded-2xl bg-indigo-500/10 border border-indigo-500/20 text-indigo-500 flex items-center justify-center text-3xl">
+    🛡️
+  </div>
+  <h1 class="text-2xl font-extrabold text-slate-900 dark:text-white">
+    Restricted by Youth Ring-Fence
+  </h1>
+  <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 font-sans leading-relaxed">
+    This exhibition piece contains themes restricted for your active dependent tier (<strong>{{ dep_bracket }}</strong>)
+    under <strong>OMNI-CREATOR-SPEC-V1 §4.1</strong> and <strong>OMNI-DEP-GRAD-SPEC-V1</strong>.
+  </p>
+  <div class="pt-4">
+    <a href="{% url 'gallery' %}" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-mono font-bold bg-indigo-600 hover:bg-indigo-500 text-white transition">
+      ← Return to Curated Whitelist
+    </a>
+  </div>
+</div>
+{% endblock %}

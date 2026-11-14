@@ -1,0 +1,355 @@
+from __future__ import annotations
+
+import hashlib
+from unittest.mock import patch
+
+from django.contrib.auth import get_user_model
+from django.test import Client, RequestFactory, TestCase
+from django.urls import reverse
+
+from apps.core.attribution import (
+    fetch_clar_artist_manifest,
+    parse_kind_1063_metadata,
+    verify_blossom_payload,
+)
+from apps.core.guard import (
+    filter_pieces_for_bracket,
+    is_search_permitted_for_bracket,
+)
+from apps.core.models import ExhibitionCollection, ExhibitionPiece, MediumChoices
+from apps.core.views import piece_detail_view
+
+
+class BlossomKind1063IntegrityTestCase(TestCase):
+    """
+    Test Vector 3 & Kind 1063 Ingestion Tests (OMNI-CREATOR-SPEC-V1 §3.3 & §6.3).
+    """
+
+    def setUp(self):
+        self.valid_sha256 = "b94d27b9934d3e08a52e52d7da7dabfac484efe37a5380ee9088f7ace2efcde9"
+        self.valid_event = {
+            "kind": 1063,
+            "id": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "pubkey": "3bf0c63fcb93463407af97b5e0903dcc3cedb50a4d429cb7381d30528f374f3c",
+            "created_at": 1774185600,
+            "tags": [
+                ["url", f"https://blossom.iyou.me/download/{self.valid_sha256}"],
+                ["m", "image/png"],
+                ["x", self.valid_sha256],
+                ["ox", self.valid_sha256],
+                ["size", "148392019"],
+                ["dim", "1920x1080"],
+                ["summary", "Winter Solstice - Choreography in DeKalb"],
+                ["t", "dance"],
+                ["t", "performance"],
+                ["i", "clar:550e8400-e29b-41d4-a716-446655440000"],
+            ],
+            "content": "Solo contemporary piece filmed at the Ellwood House Studio.",
+        }
+
+    def test_parse_valid_kind_1063(self):
+        result = parse_kind_1063_metadata(self.valid_event)
+        self.assertEqual(result["blossom_sha256"], self.valid_sha256)
+        self.assertEqual(result["mime_type"], "image/png")
+        self.assertEqual(result["dimensions"], "1920x1080")
+        self.assertEqual(result["summary"], "Winter Solstice - Choreography in DeKalb")
+        self.assertIn("dance", result["tags"])
+        self.assertIn("performance", result["tags"])
+        self.assertEqual(result["clar_creator_id"], "550e8400-e29b-41d4-a716-446655440000")
+        self.assertEqual(
+            result["content"],
+            "Solo contemporary piece filmed at the Ellwood House Studio.",
+        )
+
+    def test_missing_x_tag_raises_integrity_mismatch(self):
+        bad_event = {
+            "kind": 1063,
+            "tags": [
+                ["url", "https://blossom.iyou.me/download/abc"],
+                ["m", "image/png"],
+            ],
+        }
+        with self.assertRaises(ValueError) as ctx:
+            parse_kind_1063_metadata(bad_event)
+        self.assertEqual(str(ctx.exception), "BLOSSOM_INTEGRITY_MISMATCH")
+
+    def test_invalid_hex_x_tag_raises_integrity_mismatch(self):
+        bad_event = {
+            "kind": 1063,
+            "tags": [
+                ["url", "https://blossom.iyou.me/download/not-a-hash"],
+                ["x", "not-a-valid-sha256-hash"],
+            ],
+        }
+        with self.assertRaises(ValueError) as ctx:
+            parse_kind_1063_metadata(bad_event)
+        self.assertEqual(str(ctx.exception), "BLOSSOM_INTEGRITY_MISMATCH")
+
+    def test_url_hash_mismatch_raises_integrity_mismatch(self):
+        bad_event = {
+            "kind": 1063,
+            "tags": [
+                ["url", "https://blossom.iyou.me/download/0000000000000000000000000000000000000000000000000000000000000000"],
+                ["x", self.valid_sha256],
+            ],
+        }
+        with self.assertRaises(ValueError) as ctx:
+            parse_kind_1063_metadata(bad_event)
+        self.assertEqual(str(ctx.exception), "BLOSSOM_INTEGRITY_MISMATCH")
+
+    def test_verify_blossom_payload_pass_and_fail(self):
+        payload = b"Archival high resolution brush strokes"
+        sha = hashlib.sha256(payload).hexdigest()
+
+        self.assertTrue(verify_blossom_payload(payload, sha))
+
+        zero_hash = "0" * 64
+        with self.assertRaises(ValueError) as ctx:
+            verify_blossom_payload(payload, zero_hash)
+        self.assertEqual(str(ctx.exception), "BLOSSOM_INTEGRITY_MISMATCH")
+
+    @patch("apps.core.attribution.requests.get")
+    def test_fetch_clar_artist_manifest(self, mock_get):
+        mock_get.return_value.status_code = 200
+        mock_get.return_value.json.return_value = {
+            "version": "1.0.0",
+            "creator": {"handle": "elena_dance", "canonical_name": "Elena Rostova"},
+        }
+        manifest = fetch_clar_artist_manifest("@elena_dance")
+        self.assertIsNotNone(manifest)
+        self.assertEqual(manifest["creator"]["handle"], "elena_dance")
+
+
+class YouthRingFencingTestCase(TestCase):
+    """
+    Test Vector 4: dep.bracket Discovery Ring-Fencing (OMNI-CREATOR-SPEC-V1 §4.1, §6.4).
+    """
+
+    def setUp(self):
+        self.piece_child_safe = ExhibitionPiece.objects.create(
+            title="Children's Botanical Study",
+            artist_handle="botanist",
+            artist_name="Linnaeus",
+            medium=MediumChoices.ILLUSTRATION,
+            blossom_sha256="1111111111111111111111111111111111111111111111111111111111111111",
+            blossom_url="https://blossom.iyou.me/download/1111111111111111111111111111111111111111111111111111111111111111",
+            mime_type="image/png",
+            is_child_safe=True,
+            has_content_warning=False,
+        )
+        self.piece_standard = ExhibitionPiece.objects.create(
+            title="Urban Twilight",
+            artist_handle="city_eye",
+            artist_name="Camille",
+            medium=MediumChoices.PHOTOGRAPHY,
+            blossom_sha256="2222222222222222222222222222222222222222222222222222222222222222",
+            blossom_url="https://blossom.iyou.me/download/2222222222222222222222222222222222222222222222222222222222222222",
+            mime_type="image/jpeg",
+            is_child_safe=False,
+            has_content_warning=False,
+        )
+        self.piece_warning = ExhibitionPiece.objects.create(
+            title="Gothic Shadows",
+            artist_handle="dark_muse",
+            artist_name="Edgar",
+            medium=MediumChoices.COLLAGE,
+            blossom_sha256="3333333333333333333333333333333333333333333333333333333333333333",
+            blossom_url="https://blossom.iyou.me/download/3333333333333333333333333333333333333333333333333333333333333333",
+            mime_type="image/png",
+            is_child_safe=False,
+            has_content_warning=True,
+            content_warning_text="Disturbing macabre imagery",
+        )
+
+    def test_u14_ring_fencing_filters_strictly_child_safe(self):
+        qs = filter_pieces_for_bracket(ExhibitionPiece.objects.all(), "U14")
+        self.assertEqual(qs.count(), 1)
+        self.assertEqual(qs.first(), self.piece_child_safe)
+        self.assertFalse(is_search_permitted_for_bracket("U14"))
+
+    def test_u14_u18_ring_fencing_excludes_content_warnings(self):
+        qs = filter_pieces_for_bracket(ExhibitionPiece.objects.all(), "U14_U18")
+        self.assertEqual(qs.count(), 2)
+        self.assertIn(self.piece_child_safe, qs)
+        self.assertIn(self.piece_standard, qs)
+        self.assertNotIn(self.piece_warning, qs)
+        self.assertTrue(is_search_permitted_for_bracket("U14_U18"))
+
+    def test_adult_ring_fencing_allows_all(self):
+        qs = filter_pieces_for_bracket(ExhibitionPiece.objects.all(), "ADULT")
+        self.assertEqual(qs.count(), 3)
+        self.assertIn(self.piece_warning, qs)
+        self.assertTrue(is_search_permitted_for_bracket("ADULT"))
+
+
+class AntiAlgorithmAndAntiNoiseInvariantTestCase(TestCase):
+    """
+    Asserts zero algorithmic recommendations, zero like buttons, and zero comments.
+    Conforms to OMNI-CREATOR-SPEC-V1 §2.2 & §5.3.
+    """
+
+    def setUp(self):
+        self.client = Client()
+        self.piece = ExhibitionPiece.objects.create(
+            title="Sovereign Solstice",
+            artist_handle="elena_dance",
+            artist_name="Elena Rostova",
+            medium=MediumChoices.DANCE_REEL,
+            blossom_sha256="4444444444444444444444444444444444444444444444444444444444444444",
+            blossom_url="https://blossom.iyou.me/download/4444444444444444444444444444444444444444444444444444444444444444",
+            mime_type="video/mp4",
+            dimensions="1920x1080",
+            description="Pure motion choreography recorded in Illinois studio.",
+            is_child_safe=True,
+        )
+        self.collection = ExhibitionCollection.objects.create(
+            title="Contemporary Movement",
+            slug="contemporary-movement",
+            curator_did="did:key:z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK",
+            description="Curated retrospective on contemporary movement arts.",
+        )
+        self.collection.pieces.add(self.piece)
+
+    def test_gallery_view_anti_noise_invariants(self):
+        response = self.client.get(reverse("gallery"))
+        self.assertEqual(response.status_code, 200)
+        content = response.content.decode("utf-8").lower()
+
+        # Zero comment forms or inputs
+        self.assertNotIn("comment", content)
+        self.assertNotIn("leave a reply", content)
+        self.assertNotIn("reply form", content)
+
+        # Zero likes / reaction counters
+        self.assertNotIn("like count", content)
+        self.assertNotIn("thumbs-up", content)
+        self.assertNotIn("heart-btn", content)
+
+        # Zero algorithmic feeds / trending widgets
+        self.assertNotIn("trending", content)
+        self.assertNotIn("for you", content)
+        self.assertNotIn("recommended for you", content)
+        self.assertNotIn("algorithmic recommendation", content)
+        self.assertNotIn("algorithm feed", content)
+
+    @patch("apps.core.views.fetch_clar_artist_manifest")
+    def test_piece_detail_view_studio_lighting_and_lightbox(self, mock_clar):
+        mock_clar.return_value = {
+            "version": "1.0.0",
+            "creator": {
+                "handle": "elena_dance",
+                "canonical_name": "Elena Rostova",
+                "is_verified": True,
+                "taxonomy": {"consensus_tags": ["contemporary", "choreography"]},
+            },
+        }
+        response = self.client.get(reverse("piece_detail", kwargs={"pk": self.piece.id}))
+        self.assertEqual(response.status_code, 200)
+        content = response.content.decode("utf-8")
+
+        # Studio lighting modes
+        self.assertIn("Dark Gallery", content)
+        self.assertIn("Neutral Studio", content)
+        self.assertIn("White Cube", content)
+        self.assertIn("setGalleryLighting", content)
+
+        # Pan-and-zoom lightbox inspection
+        self.assertIn("openLightbox", content)
+        self.assertIn("zoomIn", content)
+        self.assertIn("zoomOut", content)
+        self.assertIn("lightbox-modal", content)
+
+        # Archival Provenance card with clar link
+        self.assertIn("clar.iyou.me/@elena_dance", content)
+        self.assertIn("4444444444444444444444444444444444444444444444444444444444444444", content)
+
+        # Zero comments or discussion forms
+        lower_content = content.lower()
+        self.assertNotIn("post a comment", lower_content)
+        self.assertNotIn("comment section", lower_content)
+        self.assertNotIn("add a comment", lower_content)
+
+    def test_exhibit_artifact_view_form_and_submission(self):
+        # GET exhibit page
+        res = self.client.get(reverse("exhibit_artifact"))
+        self.assertEqual(res.status_code, 200)
+
+        # POST manual exhibit metadata
+        post_data = {
+            "title": "Abstract Prism",
+            "artist_handle": "prism_maker",
+            "artist_name": "Ada Lovelace",
+            "medium": MediumChoices.ILLUSTRATION,
+            "blossom_sha256": "5555555555555555555555555555555555555555555555555555555555555555",
+            "blossom_url": "https://blossom.iyou.me/download/5555555555555555555555555555555555555555555555555555555555555555",
+            "mime_type": "image/png",
+            "dimensions": "3840x2160",
+            "license_label": "CC-BY-4.0",
+            "description": "Algorithmic geometry in vector space.",
+            "is_child_safe": "on",
+        }
+        res_post = self.client.post(reverse("exhibit_artifact"), post_data)
+        self.assertEqual(res_post.status_code, 302)
+
+        test_sha = "5" * 64
+        created = ExhibitionPiece.objects.filter(blossom_sha256=test_sha).first()
+        self.assertIsNotNone(created)
+        self.assertEqual(created.title, "Abstract Prism")
+        self.assertTrue(created.is_child_safe)
+
+    @patch("apps.core.views.fetch_clar_artist_manifest")
+    def test_artist_gallery_view(self, mock_clar):
+        mock_clar.return_value = {
+            "creator": {"canonical_name": "Elena Rostova", "taxonomy": {"pillar": "Arts"}}
+        }
+        res = self.client.get(reverse("artist_gallery", kwargs={"handle": "elena_dance"}))
+        self.assertEqual(res.status_code, 200)
+        content = res.content.decode("utf-8")
+        self.assertIn("@elena_dance", content)
+        self.assertIn("Sovereign Solstice", content)
+
+    def test_collection_views(self):
+        # List
+        res = self.client.get(reverse("collection_list"))
+        self.assertEqual(res.status_code, 200)
+        self.assertIn("Contemporary Movement", res.content.decode("utf-8"))
+
+        # Detail
+        res = self.client.get(reverse("collection_detail", kwargs={"slug": self.collection.slug}))
+        self.assertEqual(res.status_code, 200)
+        self.assertIn("Contemporary Movement", res.content.decode("utf-8"))
+        self.assertIn("Sovereign Solstice", res.content.decode("utf-8"))
+
+    def test_pwa_endpoints(self):
+        manifest_res = self.client.get(reverse("pwa_manifest"))
+        self.assertEqual(manifest_res.status_code, 200)
+        self.assertIn("iyou_muse", manifest_res.content.decode("utf-8"))
+
+        sw_res = self.client.get(reverse("pwa_sw"))
+        self.assertEqual(sw_res.status_code, 200)
+        self.assertIn("iyou-muse-cache", sw_res.content.decode("utf-8"))
+
+    def test_youth_ring_fence_blocks_piece_detail_for_u14(self):
+        unsafe_piece = ExhibitionPiece.objects.create(
+            title="Adult Art Exhibition",
+            artist_handle="avant_garde",
+            artist_name="Avant",
+            medium=MediumChoices.ILLUSTRATION,
+            blossom_sha256="6666666666666666666666666666666666666666666666666666666666666666",
+            blossom_url="https://blossom.iyou.me/download/6666666666666666666666666666666666666666666666666666666666666666",
+            mime_type="image/png",
+            is_child_safe=False,
+            has_content_warning=True,
+            content_warning_text="Mature themes",
+        )
+
+        rf = RequestFactory()
+        req = rf.get(reverse("piece_detail", kwargs={"pk": unsafe_piece.id}))
+        user = get_user_model().objects.create_user(username="u14_minor")
+        user.claims = {"dep.bracket": "U14"}
+        req.user = user
+
+        res = piece_detail_view(req, pk=unsafe_piece.id)
+        self.assertEqual(res.status_code, 403)
+        self.assertIn("Restricted by Youth Ring-Fence", res.content.decode("utf-8"))
+

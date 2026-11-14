@@ -1,0 +1,32 @@
+# AGENT DIRECTIVES: iyou_muse
+
+## SATELLITE ROLE & ARCHITECTURAL INVARIANTS
+`iyou_muse` (`muse.iyou.me`, Dev Port: `8030`, Accent: `indigo`/`#6366F1`) is the Attribution-First Archival Exhibition Gallery satellite in the Omni-Social mesh, conforming strictly to `OMNI-CREATOR-SPEC-V1` (Priority 3, §2.2, §3, §4, §5.3) and `STANDARD_UI_SPECIFICATION.md`.
+
+### Core Architectural Invariants:
+1. **Zero-Custody Media Rule (§4.2):**
+   - Django and the database (SQLite/PostgreSQL) **MUST NOT** store or serve binary image/video files.
+   - All visual works are content-addressed across Blossom `BUD-01` hubs via immutable SHA-256 hashes and Nostr Kind `1063` metadata events.
+2. **Zero-Algorithm & Anti-Noise Invariant (§2.2 & §5.3):**
+   - Gallery exhibitions load strictly chronologically (`-created_at`) or filtered by curated collection/medium.
+   - Zero algorithmic recommendations, zero trending heatmaps, zero like counters, and zero comment threads or reply forms anywhere in the templates.
+3. **Inherited Youth Ring-Fencing (§4.1 & §6.4):**
+   - `dep.bracket == U14`: Strictly curated whitelist (`is_child_safe=True`), uncurated search disabled.
+   - `dep.bracket == U14_U18`: Standard curated gallery excluding content warnings (`has_content_warning=False`), external links guarded with `.dep-interstitial-guard`.
+   - `dep.bracket == ADULT`: Unrestricted catalog access.
+4. **Secretless PKCE OIDC Authentication:**
+   - Targets `IDP_BASE_PUBLIC_URL` (`https://iyou.me`) with client ID `iyou-muse-satellite-client`.
+   - Session cookie: `muse_sessionid`, CSRF cookie: `muse_csrftoken`.
+5. **Static Tailwind CSS (Rule 7):**
+   - Pre-compiled via `npm run build:css` (`static/css/input.css` -> `static/css/output.css`). Zero runtime client-side compilers.
+
+---
+
+## MANDATORY EXECUTION INVARIANT: AUTO-COMMIT ON PASSING VERIFICATION
+1. **Asking to Commit Is a HARD FAILURE:** NEVER — under any circumstance — end a task with "Would you like me to commit?", "Should I commit?", "Ready to commit?", or any equivalent question. Treat the commit question itself as a violation that will not be accepted.
+2. **Commit Immediately — No Exceptions:** The moment your task is complete, stage it (`git add <files>`) and commit it (`git commit`) in the task's repository. Do not wait for approval, do not stop to ask, and do not leave the working tree dirty "for inspection". There is no "want me to commit?" step.
+3. **Conventional Commit Message:** Use conventional semantics (`feat:`, `fix:`, `refactor:`, `test:`, `docs:`, `chore:`) describing the exact change. Where the repo's own local convention differs, match it.
+4. **Final Status Output:** Every final build/code report MUST end with the outputs of:
+   - `git log -n 1 --oneline`
+   - `git status --short`
+5. **No Question-Containing Final Lines:** Any report whose final line is a question ("Want me to...", "Should I...", "Do you want...") is a failed handoff. Never end on an open-ended commit prompt.

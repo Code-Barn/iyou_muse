@@ -1,0 +1,110 @@
+{% extends "base.html" %}
+
+{% block title %}@{{ artist_handle }} — Archival Exhibition Gallery — iyou_muse{% endblock %}
+
+{% block content %}
+<div class="space-y-8">
+
+  <!-- Artist Provenance Header -->
+  <div class="bg-white dark:bg-[#0E1526] border border-slate-200 dark:border-gray-800 rounded-2xl p-6 sm:p-8 space-y-4">
+    <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+      <div class="flex items-center gap-4">
+        <div class="w-16 h-16 rounded-2xl bg-indigo-500/10 border border-indigo-500/20 text-indigo-500 flex items-center justify-center text-2xl font-bold font-mono shrink-0">
+          🎨
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="text-2xl font-extrabold text-slate-900 dark:text-white">
+              {{ artist_name }}
+            </h1>
+            <span class="text-indigo-600 dark:text-indigo-400 font-mono text-sm">@{{ artist_handle }}</span>
+          </div>
+          <p class="text-xs font-mono text-slate-400 mt-0.5">
+            Sovereign Creator Portfolio · {{ pieces.count }} Masterwork{{ pieces.count|pluralize }}
+          </p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <a
+          href="https://clar.iyou.me/@{{ artist_handle }}"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="{% if is_dependent_youth %}dep-interstitial-guard{% endif %} px-3.5 py-2 rounded-xl text-xs font-mono font-bold bg-indigo-600 hover:bg-indigo-500 text-white shadow-md shadow-indigo-600/30 transition flex items-center gap-1.5"
+        >
+          <span>🏛️ Clar Directory Profile ↗</span>
+        </a>
+      </div>
+    </div>
+
+    <!-- Clar Manifest Metadata if Available -->
+    {% if clar_manifest and clar_manifest.creator %}
+    <div class="pt-4 border-t border-slate-100 dark:border-gray-800/80 grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs font-mono">
+      <div>
+        <span class="text-slate-400 block">Pillar &amp; Subgenre</span>
+        <span class="font-bold text-slate-700 dark:text-slate-300">
+          {{ clar_manifest.creator.taxonomy.pillar|default:"Visual Arts" }} / {{ clar_manifest.creator.taxonomy.subgenre|default:"Digital" }}
+        </span>
+      </div>
+      <div>
+        <span class="text-slate-400 block">Curator Consensus Priority</span>
+        <span class="font-bold text-slate-700 dark:text-slate-300">
+          Score: {{ clar_manifest.curation.consensus_priority_score|default:"N/A" }}
+        </span>
+      </div>
+      <div>
+        <span class="text-slate-400 block">Top Locality</span>
+        <span class="font-bold text-slate-700 dark:text-slate-300 uppercase">
+          {{ clar_manifest.curation.top_locality|default:"Global Mesh" }}
+        </span>
+      </div>
+    </div>
+    {% endif %}
+  </div>
+
+  <!-- Artist's Chronological Pieces -->
+  {% if pieces %}
+  <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+    {% for piece in pieces %}
+    <article class="group bg-white dark:bg-[#0E1526] border border-slate-200 dark:border-gray-800 rounded-2xl overflow-hidden hover:border-indigo-500/50 hover:shadow-xl transition-all duration-300 flex flex-col">
+      <a href="{% url 'piece_detail' pk=piece.id %}" class="relative block aspect-[4/3] bg-slate-100 dark:bg-black/60 overflow-hidden focus:outline-none">
+        <img
+          src="{{ piece.blossom_url }}"
+          alt="{{ piece.title }}"
+          loading="lazy"
+          class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 select-none"
+          onerror="this.onerror=null;this.parentElement.innerHTML='<div class=\'w-full h-full flex flex-col items-center justify-center text-slate-400 font-mono text-xs p-4 text-center\'><span>🖼️</span><span>Blossom Blob Offline</span></div>';"
+        />
+        <span class="absolute top-3 left-3 px-2 py-0.5 rounded-md bg-black/70 backdrop-blur-sm text-white font-mono text-[10px] tracking-wider uppercase border border-white/10">
+          {{ piece.get_medium_display }}
+        </span>
+        {% if piece.has_content_warning %}
+        <span class="absolute top-3 right-3 px-2 py-0.5 rounded-md bg-amber-500/80 backdrop-blur-sm text-black font-mono text-[10px] font-bold">
+          CW
+        </span>
+        {% endif %}
+      </a>
+
+      <div class="p-4 flex-1 flex flex-col justify-between space-y-3">
+        <div>
+          <h2 class="font-bold text-slate-900 dark:text-white text-base truncate group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition">
+            <a href="{% url 'piece_detail' pk=piece.id %}">{{ piece.title }}</a>
+          </h2>
+        </div>
+
+        <div class="pt-3 border-t border-slate-100 dark:border-gray-800/60 flex items-center justify-between text-[11px] font-mono text-slate-400 dark:text-slate-500">
+          <span>{{ piece.dimensions|default:"1920x1080" }}</span>
+          <span class="truncate max-w-[100px]">{{ piece.blossom_sha256|slice:":8" }}…</span>
+        </div>
+      </div>
+    </article>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="py-12 text-center text-slate-500 font-mono text-xs">
+    No exhibition pieces found for @{{ artist_handle }} under current ring-fence.
+  </div>
+  {% endif %}
+
+</div>
+{% endblock %}

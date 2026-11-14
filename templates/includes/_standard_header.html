@@ -1,0 +1,123 @@
+{% load static %}
+<script>
+  window.CURRENT_SESSION_DID = "{{ current_session_did|default:user.username|escapejs }}";
+  if (!window.__meshProfileSyncBound) {
+    window.__meshProfileSyncBound = true;
+    window.addEventListener("meshProfileSync", function(e) {
+      var p = e.detail;
+      if (!p) return;
+      var h = document.querySelectorAll(".mesh-user-handle");
+      h.forEach(function(el) {
+        if (p.handle) {
+          el.textContent = "@" + String(p.handle).replace(/^@/, "");
+        }
+      });
+      var a = document.querySelectorAll(".mesh-user-avatar");
+      a.forEach(function(el) {
+        if (p.avatar_url) {
+          el.src = p.avatar_url;
+          el.classList.remove("hidden");
+        }
+      });
+    });
+  }
+</script>
+<header id="layer-1-standard-header" class="relative z-30 border-b backdrop-blur-sm transition-colors duration-200 bg-white/90 border-slate-200 text-slate-900 dark:bg-[#0B0F19]/90 dark:border-gray-800 dark:text-gray-100">
+  <div class="w-full max-w-7xl mx-auto px-2 sm:px-4 h-16 flex items-center justify-between">
+
+    <!-- Left: Brand Lockup & Sibling Domain Badge / Geographic Scope Capsule -->
+    <div class="flex items-center gap-2 sm:gap-3 min-w-0">
+      <a href="/" class="flex items-center gap-2 text-2xl font-bold tracking-tight hover:opacity-90 transition-opacity shrink-0 group focus:outline-none" title="iyou_muse">
+        <img
+          src="{% static 'img/logo_square_sm.png' %}"
+          onerror="this.onerror=null;this.src='{% static 'img/logo_square.png' %}';"
+          alt="muse"
+          class="w-11 h-11 sm:w-12 sm:h-12 rounded-xl object-cover shadow-sm border border-slate-200 dark:border-slate-800 shrink-0 group-hover:scale-105 transition-transform duration-150"
+        />
+        <span class="flex items-center"><span class="text-slate-400 dark:text-slate-500 font-medium">iyou</span><span class="text-indigo-600 dark:text-indigo-400 font-extrabold">_muse</span></span>
+      </a>
+
+      <!-- Brandmark Descriptor Pill / Domain Badge -->
+      <div id="domain-badge"
+           class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full border border-indigo-200 dark:border-indigo-800/80 bg-indigo-50/80 dark:bg-indigo-950/40 text-[10px] font-mono font-bold uppercase tracking-wider text-indigo-700 dark:text-indigo-300 shrink-0 select-none">
+        MUSE
+      </div>
+
+      {% if user.is_authenticated or request.user.is_authenticated %}
+        <!-- Geo-Scope Capsule (Authenticated Session) -->
+        <div class="relative inline-block text-left shrink-0" id="geo-scope-container">
+          <button type="button"
+                  id="geo-scope-trigger-btn"
+                  class="flex items-center gap-1 sm:gap-1.5 px-1.5 sm:px-2.5 py-0.5 sm:py-1 rounded-full text-xs font-mono border border-indigo-300 dark:border-indigo-800/60 bg-indigo-50/70 dark:bg-indigo-950/30 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/40 transition select-none focus:outline-none"
+                  aria-expanded="false"
+                  aria-haspopup="dialog"
+                  onclick="toggleGeoScopeModal(event)">
+            <span class="w-1.5 h-1.5 rounded-full bg-indigo-500 animate-pulse shrink-0"></span>
+            <span id="geo-scope-display-label" class="hidden sm:inline font-bold uppercase tracking-wider text-[10px]">
+              {% if request.geographic_scope %}{{ request.geographic_scope|upper }}{% else %}GLOBAL MESH{% endif %}
+            </span>
+            <svg class="w-3 h-3 text-indigo-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/>
+            </svg>
+          </button>
+        </div>
+      {% endif %}
+    </div>
+
+    <!-- Right: Identity & Utility Controls -->
+    <div class="flex items-center gap-1 sm:gap-2">
+      {% if user.is_authenticated or request.user.is_authenticated %}
+        <!-- Notification Bell -->
+        <button id="notification-bell-btn" type="button" class="relative p-1.5 text-slate-500 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800/60 focus:outline-none shrink-0" title="Activity Notifications">
+          <span class="text-sm">🔔</span>
+        </button>
+
+        <!-- Persona Enclave Partial -->
+        {% include "includes/_persona_enclave.html" %}
+
+        <!-- Sign Out Button -->
+        <a href="{% url 'oidc_logout' %}" class="hidden md:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-mono text-slate-700 dark:text-slate-300 transition shrink-0" title="Sign out of sovereign session">
+          <span>Sign Out</span>
+        </a>
+      {% else %}
+        <!-- Logged-Out Sovereign Key Required Capsule & Authenticate -->
+        <div class="flex items-center gap-2">
+          <span class="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-mono border border-slate-200 dark:border-slate-800 bg-slate-100/80 dark:bg-slate-900/80 text-slate-500 dark:text-slate-400">
+            <span class="w-2 h-2 rounded-full bg-amber-400"></span>
+            • Sovereign Key Required
+          </span>
+          <a href="{% url 'oidc_authentication_init' %}" class="px-3 py-1.5 rounded-lg font-mono text-xs font-bold bg-indigo-600 hover:bg-indigo-500 text-white shadow-sm shadow-indigo-600/30 transition shrink-0">
+            🔑 Authenticate
+          </a>
+        </div>
+      {% endif %}
+
+      <!-- Theme Switcher -->
+      <button id="theme-toggle" type="button" class="p-1.5 text-slate-500 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800/60 focus:outline-none shrink-0" title="Toggle Light/Dark Theme" onclick="toggleTheme()">
+        <span class="dark:hidden text-sm">☾</span>
+        <span class="hidden dark:inline text-sm">☀</span>
+      </button>
+    </div>
+  </div>
+
+  <script>
+    function toggleTheme() {
+      const html = document.documentElement;
+      if (html.classList.contains('dark')) {
+        html.classList.remove('dark');
+        localStorage.setItem('theme', 'light');
+      } else {
+        html.classList.add('dark');
+        localStorage.setItem('theme', 'dark');
+      }
+    }
+    (function() {
+      const savedTheme = localStorage.getItem('theme');
+      if (savedTheme === 'light') {
+        document.documentElement.classList.remove('dark');
+      } else if (savedTheme === 'dark' || (!savedTheme && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+        document.documentElement.classList.add('dark');
+      }
+    })();
+  </script>
+</header>

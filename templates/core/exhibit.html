@@ -1,0 +1,188 @@
+{% extends "base.html" %}
+
+{% block title %}Exhibit Artifact — iyou_muse{% endblock %}
+
+{% block content %}
+<div class="max-w-3xl mx-auto space-y-8">
+
+  <div class="border-b border-slate-200 dark:border-gray-800 pb-6">
+    <div class="flex items-center gap-2 mb-1">
+      <span class="text-xs font-mono font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">Zero-Custody Curation</span>
+      <span class="text-slate-400 dark:text-slate-600">•</span>
+      <span class="text-xs font-mono text-slate-500 dark:text-slate-400">Blossom BUD-01 &amp; Nostr Kind 1063</span>
+    </div>
+    <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900 dark:text-white">
+      Exhibit Visual Artifact
+    </h1>
+    <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1 font-sans">
+      Register finished visual or multimedia works into the archival gallery. Per <strong>OMNI-CREATOR-SPEC-V1 §4.2</strong>,
+      this repository does not take custody of binary media files; works are indexed via Blossom SHA-256 hashes.
+    </p>
+  </div>
+
+  <!-- Ingestion Mode Selector Tabs -->
+  <div class="flex items-center gap-2 border-b border-slate-200 dark:border-gray-800 font-mono text-xs pb-2">
+    <button type="button" onclick="switchTab('kind1063')" id="tab-btn-1063" class="px-3 py-1.5 rounded-lg bg-indigo-600 text-white font-bold transition">
+      Nostr Kind 1063 Event JSON
+    </button>
+    <button type="button" onclick="switchTab('manual')" id="tab-btn-manual" class="px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-gray-800 text-slate-700 dark:text-gray-300 transition">
+      Manual Blossom Metadata
+    </button>
+  </div>
+
+  <form method="post" action="{% url 'exhibit_artifact' %}" class="space-y-6">
+    {% csrf_token %}
+
+    <!-- Tab 1: Kind 1063 Ingestion -->
+    <div id="tab-kind1063" class="space-y-4">
+      <div>
+        <label for="kind_1063_json" class="block text-xs font-mono font-bold uppercase text-slate-700 dark:text-slate-300 mb-1">
+          Nostr Kind 1063 Event Payload (JSON)
+        </label>
+        <textarea
+          name="kind_1063_json"
+          id="kind_1063_json"
+          rows="10"
+          placeholder='{
+  "kind": 1063,
+  "pubkey": "3bf0c63fcb93463407af97b5e0903dcc3cedb50a4d429cb7381d30528f374f3c",
+  "created_at": 1774185600,
+  "tags": [
+    ["url", "https://blossom.iyou.me/download/b94d27b9934d3e08a52e52d7da7dabfac484efe37a5380ee9088f7ace2efcde9"],
+    ["m", "image/png"],
+    ["x", "b94d27b9934d3e08a52e52d7da7dabfac484efe37a5380ee9088f7ace2efcde9"],
+    ["dim", "1920x1080"],
+    ["summary", "Winter Solstice Masterwork"],
+    ["i", "clar:550e8400-e29b-41d4-a716-446655440000"]
+  ],
+  "content": "Original digital painting authored in iyou_draw."
+}'
+          class="w-full font-mono text-xs p-3 rounded-xl border border-slate-200 dark:border-gray-800 bg-white dark:bg-[#0E1526] text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+        ></textarea>
+        <p class="text-[11px] font-mono text-slate-400 mt-1">
+          Automatically extracts SHA-256 hash, URL, MIME, dimensions, and Clar creator ID.
+        </p>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div>
+          <label class="block text-xs font-mono font-bold text-slate-700 dark:text-slate-300 mb-1">Artist Handle (@slug)</label>
+          <input type="text" name="artist_handle" placeholder="elena_dance" class="w-full font-mono text-xs p-2.5 rounded-xl border border-slate-200 dark:border-gray-800 bg-white dark:bg-[#0E1526] text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        </div>
+        <div>
+          <label class="block text-xs font-mono font-bold text-slate-700 dark:text-slate-300 mb-1">Artist Canonical Name</label>
+          <input type="text" name="artist_name" placeholder="Elena Rostova" class="w-full font-sans text-xs p-2.5 rounded-xl border border-slate-200 dark:border-gray-800 bg-white dark:bg-[#0E1526] text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        </div>
+      </div>
+    </div>
+
+    <!-- Tab 2: Manual Metadata -->
+    <div id="tab-manual" class="space-y-4 hidden">
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div>
+          <label class="block text-xs font-mono font-bold text-slate-700 dark:text-slate-300 mb-1">Title *</label>
+          <input type="text" name="title" id="manual_title" placeholder="Echoes of Solitude" class="w-full text-xs p-2.5 rounded-xl border border-slate-200 dark:border-gray-800 bg-white dark:bg-[#0E1526] text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        </div>
+        <div>
+          <label class="block text-xs font-mono font-bold text-slate-700 dark:text-slate-300 mb-1">Medium *</label>
+          <select name="medium" class="w-full font-mono text-xs p-2.5 rounded-xl border border-slate-200 dark:border-gray-800 bg-white dark:bg-[#0E1526] text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+            {% for code, label in media_choices %}
+            <option value="{{ code }}">{{ label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div>
+          <label class="block text-xs font-mono font-bold text-slate-700 dark:text-slate-300 mb-1">Blossom SHA-256 Hash (64 hex) *</label>
+          <input type="text" name="blossom_sha256" placeholder="b94d27b9934d3e08a52e52d7da7dabfac484efe37a5380ee9088f7ace2efcde9" class="w-full font-mono text-xs p-2.5 rounded-xl border border-slate-200 dark:border-gray-800 bg-white dark:bg-[#0E1526] text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        </div>
+        <div>
+          <label class="block text-xs font-mono font-bold text-slate-700 dark:text-slate-300 mb-1">Blossom Download URL *</label>
+          <input type="url" name="blossom_url" placeholder="https://blossom.iyou.me/download/b94d27...cde9" class="w-full font-mono text-xs p-2.5 rounded-xl border border-slate-200 dark:border-gray-800 bg-white dark:bg-[#0E1526] text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div>
+          <label class="block text-xs font-mono font-bold text-slate-700 dark:text-slate-300 mb-1">MIME Type</label>
+          <input type="text" name="mime_type" value="image/png" class="w-full font-mono text-xs p-2.5 rounded-xl border border-slate-200 dark:border-gray-800 bg-white dark:bg-[#0E1526] text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        </div>
+        <div>
+          <label class="block text-xs font-mono font-bold text-slate-700 dark:text-slate-300 mb-1">Dimensions</label>
+          <input type="text" name="dimensions" value="1920x1080" class="w-full font-mono text-xs p-2.5 rounded-xl border border-slate-200 dark:border-gray-800 bg-white dark:bg-[#0E1526] text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        </div>
+        <div>
+          <label class="block text-xs font-mono font-bold text-slate-700 dark:text-slate-300 mb-1">License Label</label>
+          <input type="text" name="license_label" value="All Rights Reserved" class="w-full font-mono text-xs p-2.5 rounded-xl border border-slate-200 dark:border-gray-800 bg-white dark:bg-[#0E1526] text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        </div>
+      </div>
+
+      <div>
+        <label class="block text-xs font-mono font-bold text-slate-700 dark:text-slate-300 mb-1">Artist Statement / Monograph</label>
+        <textarea name="description" rows="4" placeholder="Archival commentary..." class="w-full text-xs p-2.5 rounded-xl border border-slate-200 dark:border-gray-800 bg-white dark:bg-[#0E1526] text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"></textarea>
+      </div>
+    </div>
+
+    <!-- Safety & Governance Invariants -->
+    <div class="bg-slate-50 dark:bg-gray-900/50 p-4 rounded-xl border border-slate-200 dark:border-gray-800 space-y-3 font-mono text-xs">
+      <div class="font-bold uppercase tracking-wider text-slate-500">Safety &amp; Youth Ring-Fence Declaration</div>
+
+      <label class="flex items-center gap-2 cursor-pointer">
+        <input type="checkbox" name="is_child_safe" class="rounded text-indigo-600 focus:ring-indigo-500" />
+        <span class="text-slate-700 dark:text-slate-300 font-sans">Child Safe (whitelisted for U14 minor dependent accounts)</span>
+      </label>
+
+      <label class="flex items-center gap-2 cursor-pointer">
+        <input type="checkbox" name="has_content_warning" id="cw_checkbox" class="rounded text-amber-600 focus:ring-amber-500" onchange="toggleCwText(this)" />
+        <span class="text-slate-700 dark:text-slate-300 font-sans">Contains artistic mature themes (requires content warning)</span>
+      </label>
+
+      <div id="cw_text_container" class="hidden pl-6">
+        <input type="text" name="content_warning_text" placeholder="e.g. Flashing lighting, mature themes" class="w-full text-xs p-2 rounded-lg border border-amber-300 dark:border-amber-800/60 bg-white dark:bg-gray-950 text-slate-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-amber-500" />
+      </div>
+    </div>
+
+    <div class="flex items-center justify-end gap-3 pt-4 border-t border-slate-200 dark:border-gray-800">
+      <a href="{% url 'gallery' %}" class="px-4 py-2 rounded-xl text-xs font-mono font-semibold bg-slate-100 hover:bg-slate-200 dark:bg-gray-800 dark:hover:bg-gray-700 text-slate-700 dark:text-gray-300 transition">
+        Cancel
+      </a>
+      <button type="submit" class="px-5 py-2.5 rounded-xl text-xs font-mono font-bold bg-indigo-600 hover:bg-indigo-500 text-white shadow-md shadow-indigo-600/30 transition">
+        ⚡ Ingest &amp; Exhibit Artifact
+      </button>
+    </div>
+  </form>
+
+</div>
+
+<script>
+  function switchTab(mode) {
+    const tab1063 = document.getElementById('tab-kind1063');
+    const tabManual = document.getElementById('tab-manual');
+    const btn1063 = document.getElementById('tab-btn-1063');
+    const btnManual = document.getElementById('tab-btn-manual');
+
+    if (mode === 'kind1063') {
+      tab1063.classList.remove('hidden');
+      tabManual.classList.add('hidden');
+      btn1063.className = 'px-3 py-1.5 rounded-lg bg-indigo-600 text-white font-bold transition';
+      btnManual.className = 'px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-gray-800 text-slate-700 dark:text-gray-300 transition';
+    } else {
+      tab1063.classList.add('hidden');
+      tabManual.classList.remove('hidden');
+      btnManual.className = 'px-3 py-1.5 rounded-lg bg-indigo-600 text-white font-bold transition';
+      btn1063.className = 'px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-gray-800 text-slate-700 dark:text-gray-300 transition';
+    }
+  }
+
+  function toggleCwText(checkbox) {
+    const container = document.getElementById('cw_text_container');
+    if (checkbox.checked) {
+      container.classList.remove('hidden');
+    } else {
+      container.classList.add('hidden');
+    }
+  }
+</script>
+{% endblock %}

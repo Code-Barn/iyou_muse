@@ -1,0 +1,390 @@
+{% extends "base.html" %}
+
+{% block title %}{{ piece.title }} — @{{ piece.artist_handle }} — iyou_muse{% endblock %}
+
+{% block content %}
+<div class="space-y-10">
+
+  <!-- Breadcrumbs & Exhibition Controls Strip -->
+  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200 dark:border-gray-800 pb-4 font-mono text-xs">
+    <div class="flex items-center gap-2 text-slate-500">
+      <a href="{% url 'gallery' %}" class="hover:text-indigo-600 dark:hover:text-indigo-400">Gallery</a>
+      <span>/</span>
+      <a href="{% url 'artist_gallery' handle=piece.artist_handle %}" class="hover:text-indigo-600 dark:hover:text-indigo-400">@{{ piece.artist_handle }}</a>
+      <span>/</span>
+      <span class="text-slate-900 dark:text-white font-bold truncate max-w-[200px]">{{ piece.title }}</span>
+    </div>
+
+    <!-- Studio Gallery Lighting Toggle Controls -->
+    <div class="flex items-center gap-2 select-none" id="gallery-lighting-controls">
+      <span class="text-[11px] text-slate-400">Studio Lighting:</span>
+      <button type="button" onclick="setGalleryLighting('dark')" id="lighting-dark" class="px-2.5 py-1 rounded-md text-[11px] font-semibold transition bg-slate-900 text-white border border-slate-700 hover:border-indigo-500">
+        Dark Gallery
+      </button>
+      <button type="button" onclick="setGalleryLighting('studio')" id="lighting-studio" class="px-2.5 py-1 rounded-md text-[11px] font-semibold transition bg-zinc-800 text-zinc-200 border border-zinc-700 hover:border-indigo-500">
+        Neutral Studio
+      </button>
+      <button type="button" onclick="setGalleryLighting('white')" id="lighting-white" class="px-2.5 py-1 rounded-md text-[11px] font-semibold transition bg-white text-slate-900 border border-slate-300 hover:border-indigo-500">
+        White Cube
+      </button>
+    </div>
+  </div>
+
+  <!-- Exhibition Showcase Stage -->
+  <div id="exhibition-stage" class="relative rounded-2xl overflow-hidden border border-slate-200 dark:border-gray-800 transition-colors duration-300 flex items-center justify-center p-4 sm:p-8 min-h-[420px] lg:min-h-[640px] bg-slate-950/90 shadow-2xl">
+    
+    <!-- Visual Artifact Asset -->
+    {% if "video" in piece.mime_type %}
+    <video
+      controls
+      autoplay
+      loop
+      muted
+      playsinline
+      class="max-h-[75vh] w-auto max-w-full rounded-lg shadow-2xl object-contain"
+      src="{{ piece.blossom_url }}"
+    >
+      Your browser does not support the video tag.
+    </video>
+    {% else %}
+    <img
+      id="main-exhibition-image"
+      src="{{ piece.blossom_url }}"
+      alt="{{ piece.title }}"
+      class="max-h-[75vh] w-auto max-w-full rounded-lg shadow-2xl object-contain cursor-zoom-in transition-transform duration-200"
+      onclick="openLightbox()"
+    />
+    {% endif %}
+
+    <!-- Lightbox Zoom Inspection Mode Trigger -->
+    <button
+      type="button"
+      onclick="openLightbox()"
+      class="absolute bottom-4 right-4 px-3 py-1.5 rounded-xl bg-black/70 hover:bg-black/90 backdrop-blur-md text-white font-mono text-xs border border-white/20 flex items-center gap-2 shadow-lg transition"
+      title="Open Pan & Zoom Lightbox"
+    >
+      <span>🔍</span>
+      <span>Inspect High-Res Lightbox</span>
+    </button>
+  </div>
+
+  <!-- Archival Provenance & Attribution Card (OMNI-CREATOR-SPEC-V1 §2.2) -->
+  <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+
+    <!-- Left: Artwork Core Statement -->
+    <div class="lg:col-span-2 space-y-6">
+      <div>
+        <div class="flex flex-wrap items-center gap-2 mb-2 font-mono text-xs">
+          <span class="px-2.5 py-0.5 rounded-full bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20 font-bold uppercase tracking-wider">
+            {{ piece.get_medium_display }}
+          </span>
+          <span class="text-slate-400">•</span>
+          <span class="text-slate-500 dark:text-slate-400">{{ piece.created_at|date:"F j, Y" }}</span>
+          {% if piece.is_child_safe %}
+          <span class="px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 font-bold">
+            ✓ Child Safe
+          </span>
+          {% endif %}
+          {% if piece.has_content_warning %}
+          <span class="px-2 py-0.5 rounded-md bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 font-bold">
+            ⚠️ Content Warning: {{ piece.content_warning_text|default:"Artistic Discretion Advised" }}
+          </span>
+          {% endif %}
+        </div>
+
+        <h1 class="text-3xl sm:text-4xl font-extrabold text-slate-900 dark:text-white tracking-tight">
+          {{ piece.title }}
+        </h1>
+
+        <div class="mt-3 flex items-center gap-3">
+          <div class="text-sm font-sans">
+            <span class="text-slate-500">Artist:</span>
+            <a href="{% url 'artist_gallery' handle=piece.artist_handle %}" class="font-bold text-indigo-600 dark:text-indigo-400 hover:underline">
+              {{ piece.artist_name }}
+            </a>
+            <span class="font-mono text-xs text-slate-400">(@{{ piece.artist_handle }})</span>
+          </div>
+        </div>
+      </div>
+
+      {% if piece.description %}
+      <div class="space-y-2">
+        <h3 class="text-xs font-mono uppercase tracking-wider text-slate-400 dark:text-slate-500 font-bold">
+          Artist Statement &amp; Exhibition Monograph
+        </h3>
+        <div class="prose dark:prose-invert text-slate-700 dark:text-slate-300 text-sm sm:text-base leading-relaxed bg-white dark:bg-[#0E1526] p-6 rounded-2xl border border-slate-200 dark:border-gray-800">
+          {{ piece.description|linebreaks }}
+        </div>
+      </div>
+      {% endif %}
+
+      <!-- Clar Manifest Authority Strip if Available -->
+      {% if clar_manifest %}
+      <div class="bg-indigo-50/50 dark:bg-indigo-950/20 border border-indigo-200 dark:border-indigo-800/60 rounded-2xl p-5 space-y-3">
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-2">
+            <span class="text-lg">🏛️</span>
+            <div>
+              <h4 class="font-bold text-slate-900 dark:text-white text-xs sm:text-sm">
+                Verified Identity Attestation (iyou_clar)
+              </h4>
+              <p class="text-[11px] font-mono text-slate-500 dark:text-slate-400">
+                Cross-satellite directory &amp; link registry authority
+              </p>
+            </div>
+          </div>
+          {% if clar_manifest.creator.is_verified %}
+          <span class="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 font-mono text-[10px] font-bold">
+            ✓ Attested Creator
+          </span>
+          {% endif %}
+        </div>
+
+        {% if clar_manifest.creator.taxonomy.consensus_tags %}
+        <div class="flex flex-wrap items-center gap-1.5 pt-1">
+          <span class="text-[10px] font-mono text-slate-400">Consensus Tags:</span>
+          {% for tag in clar_manifest.creator.taxonomy.consensus_tags %}
+          <span class="px-2 py-0.5 rounded-md bg-white dark:bg-indigo-900/40 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800/40 font-mono text-[10px]">
+            #{{ tag }}
+          </span>
+          {% endfor %}
+        </div>
+        {% endif %}
+      </div>
+      {% endif %}
+    </div>
+
+    <!-- Right: Archival Provenance Card -->
+    <div class="space-y-6">
+      <div class="bg-white dark:bg-[#0E1526] border border-slate-200 dark:border-gray-800 rounded-2xl p-6 shadow-sm space-y-5">
+        <div class="flex items-center justify-between border-b border-slate-100 dark:border-gray-800 pb-3">
+          <span class="font-mono text-xs font-bold uppercase tracking-wider text-slate-400">Archival Provenance</span>
+          <span class="w-2 h-2 rounded-full bg-indigo-500 animate-pulse"></span>
+        </div>
+
+        <!-- Provenance Key-Value Attributes -->
+        <dl class="space-y-3.5 text-xs font-mono">
+          <div>
+            <dt class="text-slate-400">Medium &amp; MIME</dt>
+            <dd class="font-bold text-slate-800 dark:text-slate-200 mt-0.5">{{ piece.get_medium_display }} ({{ piece.mime_type }})</dd>
+          </div>
+
+          <div>
+            <dt class="text-slate-400">Canvas Dimensions</dt>
+            <dd class="font-bold text-slate-800 dark:text-slate-200 mt-0.5">{{ piece.dimensions|default:"1920x1080" }}</dd>
+          </div>
+
+          <div>
+            <dt class="text-slate-400">License</dt>
+            <dd class="font-bold text-slate-800 dark:text-slate-200 mt-0.5">{{ piece.license_label }}</dd>
+          </div>
+
+          <!-- Blossom BUD-01 SHA-256 Hash -->
+          <div class="pt-2 border-t border-slate-100 dark:border-gray-800">
+            <dt class="text-slate-400 flex items-center justify-between">
+              <span>Blossom BUD-01 SHA-256</span>
+              <button
+                type="button"
+                onclick="navigator.clipboard.writeText('{{ piece.blossom_sha256 }}'); alert('Copied Blossom SHA-256 to clipboard!');"
+                class="text-indigo-500 hover:text-indigo-400 text-[10px]"
+              >
+                Copy
+              </button>
+            </dt>
+            <dd class="font-mono text-[11px] bg-slate-100 dark:bg-black/60 p-2 rounded-lg text-indigo-600 dark:text-indigo-400 break-all select-all mt-1">
+              {{ piece.blossom_sha256 }}
+            </dd>
+          </div>
+
+          {% if piece.artist_did %}
+          <div>
+            <dt class="text-slate-400">Artist Sovereign DID</dt>
+            <dd class="font-mono text-[11px] text-slate-600 dark:text-slate-400 break-all mt-0.5">
+              {{ piece.artist_did }}
+            </dd>
+          </div>
+          {% endif %}
+
+          {% if piece.nostr_event_id %}
+          <div>
+            <dt class="text-slate-400">Nostr Kind 1063 Event ID</dt>
+            <dd class="font-mono text-[11px] text-slate-600 dark:text-slate-400 break-all mt-0.5">
+              {{ piece.nostr_event_id }}
+            </dd>
+          </div>
+          {% endif %}
+        </dl>
+
+        <!-- Direct Sovereign Ingress Actions -->
+        <div class="pt-4 border-t border-slate-100 dark:border-gray-800 space-y-2">
+          <a
+            href="https://clar.iyou.me/@{{ piece.artist_handle }}"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="{% if is_dependent_youth %}dep-interstitial-guard{% endif %} w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-mono text-xs font-bold transition shadow-md shadow-indigo-600/30"
+          >
+            <span>🏛️ View Artist on clar.iyou.me ↗</span>
+          </a>
+
+          <a
+            href="{{ piece.blossom_url }}"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="{% if is_dependent_youth %}dep-interstitial-guard{% endif %} w-full flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-gray-800 dark:hover:bg-gray-700 text-slate-700 dark:text-gray-200 font-mono text-xs transition"
+          >
+            <span>Direct Blossom Blob Link ↗</span>
+          </a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<!-- Vanilla JS Lightbox Inspection Modal (Pan & Zoom) -->
+<div id="lightbox-modal" class="fixed inset-0 z-50 hidden bg-black/95 backdrop-blur-md flex flex-col items-center justify-center select-none" role="dialog" aria-modal="true">
+  <!-- Top Bar Controls -->
+  <div class="absolute top-4 left-4 right-4 flex items-center justify-between text-white font-mono text-xs z-10">
+    <div class="bg-black/60 px-3 py-1.5 rounded-xl border border-white/10">
+      <span class="font-bold">{{ piece.title }}</span> — <span class="text-slate-400">Zoom: <span id="zoom-level">100%</span></span>
+    </div>
+    <div class="flex items-center gap-2">
+      <button type="button" onclick="zoomIn()" class="p-2 rounded-xl bg-black/60 border border-white/10 hover:bg-white/20 text-white" title="Zoom In (+)">➕</button>
+      <button type="button" onclick="zoomOut()" class="p-2 rounded-xl bg-black/60 border border-white/10 hover:bg-white/20 text-white" title="Zoom Out (-)">➖</button>
+      <button type="button" onclick="resetZoom()" class="px-2.5 py-1.5 rounded-xl bg-black/60 border border-white/10 hover:bg-white/20 text-white" title="Reset (1x)">1:1</button>
+      <button type="button" onclick="closeLightbox()" class="px-3 py-1.5 rounded-xl bg-red-600 hover:bg-red-500 text-white font-bold" title="Close (Esc)">✕ Close</button>
+    </div>
+  </div>
+
+  <!-- Draggable Canvas Container -->
+  <div id="lightbox-container" class="w-full h-full flex items-center justify-center overflow-hidden cursor-grab active:cursor-grabbing">
+    <img
+      id="lightbox-image"
+      src="{{ piece.blossom_url }}"
+      alt="{{ piece.title }}"
+      class="max-w-none transition-transform duration-75 select-none"
+      draggable="false"
+    />
+  </div>
+
+  <div class="absolute bottom-4 text-center text-slate-400 font-mono text-[11px] pointer-events-none">
+    Drag canvas to pan · Use +/- or wheel to zoom · Press ESC to exit
+  </div>
+</div>
+
+<script>
+  // Studio Gallery Lighting Controller
+  function setGalleryLighting(mode) {
+    const stage = document.getElementById('exhibition-stage');
+    if (!stage) return;
+    if (mode === 'dark') {
+      stage.style.backgroundColor = '#000000';
+    } else if (mode === 'studio') {
+      stage.style.backgroundColor = '#18181B';
+    } else if (mode === 'white') {
+      stage.style.backgroundColor = '#FFFFFF';
+    }
+    localStorage.setItem('muse_lighting_mode', mode);
+  }
+
+  // Restore lighting preference
+  (function() {
+    const saved = localStorage.getItem('muse_lighting_mode') || 'dark';
+    setGalleryLighting(saved);
+  })();
+
+  // Pan and Zoom Lightbox Logic
+  let zoom = 1;
+  let panX = 0;
+  let panY = 0;
+  let isDragging = false;
+  let startX, startY;
+
+  const modal = document.getElementById('lightbox-modal');
+  const img = document.getElementById('lightbox-image');
+  const container = document.getElementById('lightbox-container');
+  const zoomDisplay = document.getElementById('zoom-level');
+
+  function updateTransform() {
+    if (img) {
+      img.style.transform = `translate(${panX}px, ${panY}px) scale(${zoom})`;
+    }
+    if (zoomDisplay) {
+      zoomDisplay.textContent = Math.round(zoom * 100) + '%';
+    }
+  }
+
+  function openLightbox() {
+    if (modal) modal.classList.remove('hidden');
+    zoom = 1;
+    panX = 0;
+    panY = 0;
+    updateTransform();
+  }
+
+  function closeLightbox() {
+    if (modal) modal.classList.add('hidden');
+  }
+
+  function zoomIn() {
+    zoom = Math.min(zoom + 0.25, 4.0);
+    updateTransform();
+  }
+
+  function zoomOut() {
+    zoom = Math.max(zoom - 0.25, 0.5);
+    updateTransform();
+  }
+
+  function resetZoom() {
+    zoom = 1;
+    panX = 0;
+    panY = 0;
+    updateTransform();
+  }
+
+  if (container) {
+    container.addEventListener('mousedown', (e) => {
+      isDragging = true;
+      startX = e.clientX - panX;
+      startY = e.clientY - panY;
+    });
+
+    window.addEventListener('mousemove', (e) => {
+      if (!isDragging) return;
+      panX = e.clientX - startX;
+      panY = e.clientY - startY;
+      updateTransform();
+    });
+
+    window.addEventListener('mouseup', () => {
+      isDragging = false;
+    });
+
+    container.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      if (e.deltaY < 0) {
+        zoomIn();
+      } else {
+        zoomOut();
+      }
+    }, { passive: false });
+  }
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') closeLightbox();
+    if (modal && !modal.classList.contains('hidden')) {
+      if (e.key === '+' || e.key === '=') zoomIn();
+      if (e.key === '-' || e.key === '_') zoomOut();
+      if (e.key === '0') resetZoom();
+    }
+  });
+
+  window.openLightbox = openLightbox;
+  window.closeLightbox = closeLightbox;
+  window.zoomIn = zoomIn;
+  window.zoomOut = zoomOut;
+  window.resetZoom = resetZoom;
+  window.setGalleryLighting = setGalleryLighting;
+</script>
+{% endblock %}
