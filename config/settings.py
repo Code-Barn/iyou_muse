@@ -29,7 +29,7 @@ env = environ.Env(
     OIDC_RP_CLIENT_ID=(str, "iyou-muse-satellite-client"),
     OIDC_RP_CLIENT_SECRET=(str, ""),
     OIDC_RP_SIGN_ALGO=(str, "RS256"),
-    CLAR_BASE_URL=(str, "https://clar.iyou.me"),
+    CLAR_BASE_URL=(str, ""),
 )
 
 env_file = BASE_DIR / ".env"
@@ -53,7 +53,10 @@ MUSE_ACCENT_COLOR = "indigo"
 MUSE_ACCENT_HEX = "#6366F1"
 
 IDP_BASE_PUBLIC_URL = env("IDP_BASE_PUBLIC_URL").rstrip("/")
-CLAR_BASE_URL = env("CLAR_BASE_URL").rstrip("/")
+
+default_clar_url = "http://127.0.0.1:8004" if DEBUG else "https://clar.iyou.me"
+raw_clar_url = env("CLAR_BASE_URL", default="").strip()
+CLAR_BASE_URL = (raw_clar_url if raw_clar_url else default_clar_url).rstrip("/")
 
 # ==============================================================================
 # Application Definition

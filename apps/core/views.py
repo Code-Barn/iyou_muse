@@ -8,7 +8,7 @@ from typing import Any
 from django.contrib import messages
 from django.core.paginator import Paginator
 from django.db.models import Q
-from django.http import Http404, HttpRequest, HttpResponse
+from django.http import Http404, HttpRequest, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_GET, require_http_methods
 
@@ -175,7 +175,8 @@ def artist_gallery_view(request: HttpRequest, handle: str) -> HttpResponse:
 def exhibit_artifact_view(request: HttpRequest) -> HttpResponse:
     """
     Exhibit Artifact (Zero-Custody Metadata Ingestion) [ + Exhibit Artifact ].
-    Accepts either raw Nostr Kind 1063 JSON or Blossom metadata.
+    Option A: Blossom BUD-01 Artifact with iyou_clar handle auto-fill.
+    Option B: Raw Nostr Kind 1063 JSON paste.
     Zero binary image/video file uploads permitted.
     """
     if request.method == "POST":
@@ -186,23 +187,74 @@ def exhibit_artifact_view(request: HttpRequest) -> HttpResponse:
                 event_data = json.loads(kind_1063_json)
                 parsed = parse_kind_1063_metadata(event_data)
 
-                # Determine medium from mime_type or tag
+                # Determine medium from mime_type, tags, or manual override
                 mime = parsed.get("mime_type", "")
-                medium = MediumChoices.ILLUSTRATION
-                if "video" in mime:
-                    medium = MediumChoices.ANIMATION
-                elif "image" in mime:
-                    medium = MediumChoices.ILLUSTRATION
+                tags = parsed.get("tags", [])
+                medium = request.POST.get("medium")
+                if not medium or medium not in MediumChoices.values:
+                    if "video" in mime or "dance" in tags:
+                        medium = (
+                            MediumChoices.DANCE_REEL
+                            if "dance" in tags
+                            else MediumChoices.ANIMATION
+                        )
+                    elif "image" in mime:
+                        is_photo = "photo" in tags or "photography" in tags
+                        medium = (
+                            MediumChoices.PHOTOGRAPHY
+                            if is_photo
+                            else MediumChoices.ILLUSTRATION
+                        )
+                    else:
+                        medium = MediumChoices.MIXED_MEDIA
 
-                title = parsed.get("summary") or request.POST.get("title") or "Untitled Artifact"
-                artist_handle = request.POST.get("artist_handle") or "sovereign_artist"
-                artist_name = request.POST.get("artist_name") or artist_handle
+                title = (
+                    parsed.get("summary")
+                    or request.POST.get("title", "").strip()
+                    or "Untitled Artifact"
+                )
+                artist_handle = request.POST.get("artist_handle", "").strip().lstrip("@")
+                artist_name = request.POST.get("artist_name", "").strip()
+                artist_did = (
+                    parsed.get("pubkey")
+                    or request.POST.get("artist_did", "").strip()
+                )
+                clar_creator_id = None
+                raw_clar_id = (
+                    parsed.get("clar_creator_id")
+                    or request.POST.get("clar_creator_id", "").strip()
+                )
+                if raw_clar_id:
+                    try:
+                        clar_creator_id = uuid.UUID(str(raw_clar_id))
+                    except (ValueError, TypeError):
+                        clar_creator_id = None
+
+                # Enrich from iyou_clar manifest if handle provided
+                if artist_handle:
+                    manifest = fetch_clar_artist_manifest(artist_handle)
+                    if manifest and isinstance(manifest, dict) and "creator" in manifest:
+                        creator = manifest["creator"]
+                        if not artist_name:
+                            artist_name = creator.get("canonical_name") or artist_handle
+                        if not artist_did:
+                            artist_did = creator.get("did") or artist_did
+                        if not clar_creator_id and creator.get("id"):
+                            try:
+                                clar_creator_id = uuid.UUID(str(creator["id"]))
+                            except (ValueError, TypeError):
+                                pass
+
+                if not artist_handle:
+                    artist_handle = "sovereign_artist"
+                if not artist_name:
+                    artist_name = artist_handle
 
                 piece = ExhibitionPiece.objects.create(
-                    clar_creator_id=parsed.get("clar_creator_id"),
-                    artist_handle=artist_handle.lstrip("@").strip(),
+                    clar_creator_id=clar_creator_id,
+                    artist_handle=artist_handle,
                     artist_name=artist_name,
-                    artist_did=parsed.get("pubkey") or "",
+                    artist_did=artist_did,
                     nostr_event_id=parsed.get("nostr_event_id") or "",
                     title=title,
                     medium=medium,
@@ -210,8 +262,14 @@ def exhibit_artifact_view(request: HttpRequest) -> HttpResponse:
                     blossom_url=parsed["blossom_url"],
                     mime_type=mime or "image/png",
                     dimensions=parsed.get("dimensions") or "1920x1080",
-                    license_label=request.POST.get("license_label") or "All Rights Reserved",
-                    description=parsed.get("content") or "",
+                    license_label=(
+                        request.POST.get("license_label", "").strip()
+                        or "All Rights Reserved"
+                    ),
+                    description=(
+                        parsed.get("content")
+                        or request.POST.get("description", "").strip()
+                    ),
                     is_child_safe=request.POST.get("is_child_safe") == "on",
                     has_content_warning=request.POST.get("has_content_warning") == "on",
                     content_warning_text=request.POST.get("content_warning_text", "").strip(),
@@ -223,36 +281,90 @@ def exhibit_artifact_view(request: HttpRequest) -> HttpResponse:
             except Exception as exc:
                 messages.error(request, f"Failed to ingest Kind 1063 event: {exc}")
         else:
-            # Manual metadata submission (Zero-Custody)
+            # Option A: Manual Blossom Metadata with iyou_clar auto-fill
             title = request.POST.get("title", "").strip()
             artist_handle = request.POST.get("artist_handle", "").strip().lstrip("@")
             artist_name = request.POST.get("artist_name", "").strip()
             medium = request.POST.get("medium", MediumChoices.ILLUSTRATION)
             blossom_sha256 = request.POST.get("blossom_sha256", "").strip().lower()
             blossom_url = request.POST.get("blossom_url", "").strip()
-            mime_type = request.POST.get("mime_type", "").strip() or "image/png"
-            dimensions = request.POST.get("dimensions", "1920x1080").strip()
-            license_label = request.POST.get("license_label", "All Rights Reserved").strip()
+            mime_type = request.POST.get("mime_type", "").strip()
+            dimensions = request.POST.get("dimensions", "").strip() or "1920x1080"
+            license_label = (
+                request.POST.get("license_label", "").strip() or "All Rights Reserved"
+            )
             description = request.POST.get("description", "").strip()
             is_child_safe = request.POST.get("is_child_safe") == "on"
             has_content_warning = request.POST.get("has_content_warning") == "on"
             content_warning_text = request.POST.get("content_warning_text", "").strip()
 
+            # Auto-extract 64-hex SHA-256 from Blossom URL if hash field is empty
+            if not blossom_sha256 and blossom_url:
+                for seg in blossom_url.rstrip("/").split("/"):
+                    clean_seg = seg.strip().lower()
+                    if len(clean_seg) == 64 and all(c in "0123456789abcdef" for c in clean_seg):
+                        blossom_sha256 = clean_seg
+                        break
+
+            # Auto-construct Blossom URL if hash is provided but URL is empty
+            if blossom_sha256 and not blossom_url:
+                blossom_url = f"https://blossom.iyou.me/download/{blossom_sha256}"
+
+            # Default mime_type based on medium
+            if not mime_type:
+                if medium in (MediumChoices.ANIMATION, MediumChoices.DANCE_REEL):
+                    mime_type = "video/mp4"
+                else:
+                    mime_type = "image/png"
+
+            artist_did = request.POST.get("artist_did", "").strip()
+            clar_creator_id = None
+            raw_clar_id = request.POST.get("clar_creator_id", "").strip()
+            if raw_clar_id:
+                try:
+                    clar_creator_id = uuid.UUID(raw_clar_id)
+                except (ValueError, TypeError):
+                    clar_creator_id = None
+
+            # Auto-enrich artist details from iyou_clar manifest
+            if artist_handle:
+                manifest = fetch_clar_artist_manifest(artist_handle)
+                if manifest and isinstance(manifest, dict) and "creator" in manifest:
+                    creator = manifest["creator"]
+                    if not artist_name:
+                        artist_name = creator.get("canonical_name") or artist_handle
+                    if not artist_did:
+                        artist_did = creator.get("did") or ""
+                    if not clar_creator_id and creator.get("id"):
+                        try:
+                            clar_creator_id = uuid.UUID(str(creator["id"]))
+                        except (ValueError, TypeError):
+                            pass
+
+            if not artist_name and artist_handle:
+                artist_name = artist_handle
+
             if not (title and artist_handle and artist_name and blossom_sha256 and blossom_url):
                 messages.error(
                     request,
-                    "Please fill in all required fields (Title, Artist, Blossom SHA-256, URL).",
+                    "Please fill in all required fields "
+                    "(Title, Artist Handle, Blossom SHA-256, URL).",
                 )
-            elif len(blossom_sha256) != 64:
+            elif (
+                len(blossom_sha256) != 64
+                or not all(c in "0123456789abcdef" for c in blossom_sha256)
+            ):
                 messages.error(
                     request,
                     "Blossom SHA-256 hash must be exactly 64 hexadecimal characters.",
                 )
             else:
                 piece = ExhibitionPiece.objects.create(
-                    title=title,
+                    clar_creator_id=clar_creator_id,
                     artist_handle=artist_handle,
                     artist_name=artist_name,
+                    artist_did=artist_did,
+                    title=title,
                     medium=medium,
                     blossom_sha256=blossom_sha256,
                     blossom_url=blossom_url,
@@ -273,6 +385,32 @@ def exhibit_artifact_view(request: HttpRequest) -> HttpResponse:
         {
             "media_choices": MediumChoices.choices,
         },
+    )
+
+
+@require_GET
+def clar_creator_lookup_api(request: HttpRequest, handle: str) -> JsonResponse:
+    """
+    Asynchronously queries iyou_clar manifest for artist handle
+    to auto-populate artist_name, artist_did, and clar_creator_id in exhibit form.
+    """
+    clean_handle = handle.lstrip("@").strip()
+    manifest = fetch_clar_artist_manifest(clean_handle)
+    if not manifest or not isinstance(manifest, dict) or "creator" not in manifest:
+        return JsonResponse({"found": False, "handle": clean_handle}, status=404)
+
+    creator = manifest["creator"]
+    return JsonResponse(
+        {
+            "found": True,
+            "handle": creator.get("handle", clean_handle),
+            "canonical_name": creator.get("canonical_name", clean_handle),
+            "did": creator.get("did", ""),
+            "id": creator.get("id"),
+            "is_verified": creator.get("is_verified", False),
+            "avatar_url": creator.get("avatar", {}).get("fallback_url", ""),
+            "taxonomy": creator.get("taxonomy", {}),
+        }
     )
 
 

@@ -269,7 +269,9 @@ class AntiAlgorithmAndAntiNoiseInvariantTestCase(TestCase):
         self.assertNotIn("comment section", lower_content)
         self.assertNotIn("add a comment", lower_content)
 
-    def test_exhibit_artifact_view_form_and_submission(self):
+    @patch("apps.core.views.fetch_clar_artist_manifest")
+    def test_exhibit_artifact_view_form_and_submission(self, mock_clar):
+        mock_clar.return_value = None
         # GET exhibit page
         res = self.client.get(reverse("exhibit_artifact"))
         self.assertEqual(res.status_code, 200)
@@ -352,4 +354,123 @@ class AntiAlgorithmAndAntiNoiseInvariantTestCase(TestCase):
         res = piece_detail_view(req, pk=unsafe_piece.id)
         self.assertEqual(res.status_code, 403)
         self.assertIn("Restricted by Youth Ring-Fence", res.content.decode("utf-8"))
+
+    @patch("apps.core.views.fetch_clar_artist_manifest")
+    def test_exhibit_option_a_with_clar_handle_autofill(self, mock_clar):
+        mock_clar.return_value = {
+            "creator": {
+                "id": "550e8400-e29b-41d4-a716-446655440000",
+                "handle": "elena_dance",
+                "canonical_name": "Elena Rostova",
+                "did": "did:key:z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK",
+                "is_verified": True,
+            }
+        }
+        sha = "7" * 64
+        post_data = {
+            "title": "Choreographic Sketch",
+            "artist_handle": "elena_dance",
+            # artist_name left empty to test server auto-fill
+            "artist_name": "",
+            "medium": MediumChoices.DANCE_REEL,
+            # blossom_sha256 left empty to test URL hash extraction
+            "blossom_sha256": "",
+            "blossom_url": f"https://blossom.iyou.me/download/{sha}",
+            "dimensions": "1920x1080",
+            "license_label": "CC0-1.0",
+            "description": "Studio movement captured at 60fps.",
+            "is_child_safe": "on",
+        }
+        res = self.client.post(reverse("exhibit_artifact"), post_data)
+        self.assertEqual(res.status_code, 302)
+
+        created = ExhibitionPiece.objects.filter(blossom_sha256=sha).first()
+        self.assertIsNotNone(created)
+        self.assertEqual(created.title, "Choreographic Sketch")
+        self.assertEqual(created.artist_handle, "elena_dance")
+        self.assertEqual(created.artist_name, "Elena Rostova")
+        self.assertEqual(
+            created.artist_did,
+            "did:key:z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK",
+        )
+        self.assertEqual(str(created.clar_creator_id), "550e8400-e29b-41d4-a716-446655440000")
+        self.assertEqual(created.medium, MediumChoices.DANCE_REEL)
+        self.assertEqual(created.mime_type, "video/mp4")
+
+    @patch("apps.core.views.fetch_clar_artist_manifest")
+    def test_exhibit_option_b_kind_1063_json(self, mock_clar):
+        mock_clar.return_value = {
+            "creator": {
+                "id": "550e8400-e29b-41d4-a716-446655440000",
+                "handle": "elena_dance",
+                "canonical_name": "Elena Rostova",
+                "did": "did:key:z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK",
+            }
+        }
+        sha = "8" * 64
+        import json
+
+        kind_1063_payload = {
+            "kind": 1063,
+            "pubkey": "3bf0c63fcb93463407af97b5e0903dcc3cedb50a4d429cb7381d30528f374f3c",
+            "created_at": 1774185600,
+            "tags": [
+                ["url", f"https://blossom.iyou.me/download/{sha}"],
+                ["m", "image/png"],
+                ["x", sha],
+                ["dim", "3840x2160"],
+                ["summary", "Kind 1063 Masterwork"],
+                ["t", "illustration"],
+                ["i", "clar:550e8400-e29b-41d4-a716-446655440000"],
+            ],
+            "content": "Artwork description from Nostr Kind 1063.",
+        }
+
+        post_data = {
+            "kind_1063_json": json.dumps(kind_1063_payload),
+            "artist_handle": "elena_dance",
+            "is_child_safe": "on",
+        }
+        res = self.client.post(reverse("exhibit_artifact"), post_data)
+        self.assertEqual(res.status_code, 302)
+
+        created = ExhibitionPiece.objects.filter(blossom_sha256=sha).first()
+        self.assertIsNotNone(created)
+        self.assertEqual(created.title, "Kind 1063 Masterwork")
+        self.assertEqual(created.artist_name, "Elena Rostova")
+        self.assertEqual(created.dimensions, "3840x2160")
+        self.assertEqual(created.description, "Artwork description from Nostr Kind 1063.")
+
+    @patch("apps.core.views.fetch_clar_artist_manifest")
+    def test_clar_creator_lookup_api_endpoint(self, mock_clar):
+        # Found
+        mock_clar.return_value = {
+            "creator": {
+                "id": "550e8400-e29b-41d4-a716-446655440000",
+                "handle": "elena_dance",
+                "canonical_name": "Elena Rostova",
+                "did": "did:key:test1234",
+                "is_verified": True,
+            }
+        }
+        res = self.client.get(reverse("clar_creator_lookup", kwargs={"handle": "elena_dance"}))
+        self.assertEqual(res.status_code, 200)
+        data = res.json()
+        self.assertTrue(data["found"])
+        self.assertEqual(data["canonical_name"], "Elena Rostova")
+
+        # Not found
+        mock_clar.return_value = None
+        res_404 = self.client.get(
+            reverse("clar_creator_lookup", kwargs={"handle": "nonexistent"})
+        )
+        self.assertEqual(res_404.status_code, 404)
+        data_404 = res_404.json()
+        self.assertFalse(data_404["found"])
+
+    def test_environment_aware_clar_base_url_setting(self):
+        from django.conf import settings
+
+        # In testing/debug mode without override, it defaults to port 8004
+        self.assertIn("8004", settings.CLAR_BASE_URL)
 

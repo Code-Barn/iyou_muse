@@ -12,6 +12,8 @@
 - [x] Zero-custody data models (`ExhibitionPiece`, `ExhibitionCollection`) with strictly zero file uploads stored in DB.
 - [x] Blossom Kind 1063 metadata parser with SHA-256 hash validation (`apps/core/attribution.py`).
 - [x] iYou Clar cross-satellite artist manifest resolver (`fetch_clar_artist_manifest`).
+- [x] Environment-aware `CLAR_BASE_URL` defaulting to `http://127.0.0.1:8004` in DEBUG and `https://clar.iyou.me` in production.
+- [x] Interactive `[ ⚡ + Exhibit Artifact ]` workflow with Blossom BUD-01 metadata, Kind 1063 JSON parsing, and iyou_clar handle auto-fill lookup API.
 - [x] Anti-Algorithm & Anti-Noise Invariant (chronological ordering, zero like counters, zero comment forms).
 - [x] Piece detail view with Studio Gallery Lighting modes (dark, neutral studio, white cube) and vanilla JS pan-and-zoom lightbox.
 - [x] Inherited `dep.bracket` youth ring-fencing (`U14`, `U14_U18`, `ADULT`) with external link interstitial guard.

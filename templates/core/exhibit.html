@@ -5,44 +5,230 @@
 {% block content %}
 <div class="max-w-3xl mx-auto space-y-8">
 
+  <!-- Header Strip -->
   <div class="border-b border-slate-200 dark:border-gray-800 pb-6">
     <div class="flex items-center gap-2 mb-1">
-      <span class="text-xs font-mono font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">Zero-Custody Curation</span>
+      <span class="text-xs font-mono font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">Archival Curation</span>
       <span class="text-slate-400 dark:text-slate-600">•</span>
-      <span class="text-xs font-mono text-slate-500 dark:text-slate-400">Blossom BUD-01 &amp; Nostr Kind 1063</span>
+      <span class="text-xs font-mono text-slate-500 dark:text-slate-400">Zero-Custody Blossom BUD-01 &amp; Kind 1063</span>
     </div>
     <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900 dark:text-white">
       Exhibit Visual Artifact
     </h1>
     <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1 font-sans">
-      Register finished visual or multimedia works into the archival gallery. Per <strong>OMNI-CREATOR-SPEC-V1 §4.2</strong>,
-      this repository does not take custody of binary media files; works are indexed via Blossom SHA-256 hashes.
+      Publish masterworks to the archival museum catalog. Under <strong>OMNI-CREATOR-SPEC-V1 §4.2</strong>,
+      this repository does not host binary media files; works resolve directly to content-addressed Blossom SHA-256 blobs.
     </p>
   </div>
 
-  <!-- Ingestion Mode Selector Tabs -->
+  <!-- Ingestion Mode Selector Tabs (Option A Default) -->
   <div class="flex items-center gap-2 border-b border-slate-200 dark:border-gray-800 font-mono text-xs pb-2">
-    <button type="button" onclick="switchTab('kind1063')" id="tab-btn-1063" class="px-3 py-1.5 rounded-lg bg-indigo-600 text-white font-bold transition">
-      Nostr Kind 1063 Event JSON
+    <button
+      type="button"
+      onclick="switchTab('optionA')"
+      id="tab-btn-optionA"
+      class="px-4 py-2 rounded-xl bg-indigo-600 text-white font-bold transition shadow-sm shadow-indigo-600/20 flex items-center gap-1.5"
+    >
+      <span>🖼️</span>
+      <span>Option A: Blossom BUD-01 Artifact</span>
     </button>
-    <button type="button" onclick="switchTab('manual')" id="tab-btn-manual" class="px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-gray-800 text-slate-700 dark:text-gray-300 transition">
-      Manual Blossom Metadata
+    <button
+      type="button"
+      onclick="switchTab('optionB')"
+      id="tab-btn-optionB"
+      class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-gray-800 text-slate-700 dark:text-gray-300 transition hover:bg-slate-200 dark:hover:bg-gray-700 flex items-center gap-1.5"
+    >
+      <span>📜</span>
+      <span>Option B: Nostr Kind 1063 JSON</span>
     </button>
   </div>
 
-  <form method="post" action="{% url 'exhibit_artifact' %}" class="space-y-6">
+  <form method="post" action="{% url 'exhibit_artifact' %}" id="exhibit-form" class="space-y-6">
     {% csrf_token %}
 
-    <!-- Tab 1: Kind 1063 Ingestion -->
-    <div id="tab-kind1063" class="space-y-4">
+    <!-- =================================================================== -->
+    <!-- OPTION A: Blossom BUD-01 Artifact Form (Primary)                    -->
+    <!-- =================================================================== -->
+    <div id="section-optionA" class="space-y-6">
+
+      <!-- Title & Medium -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div>
+          <label for="manual_title" class="block text-xs font-mono font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1">
+            Artifact Title *
+          </label>
+          <input
+            type="text"
+            name="title"
+            id="manual_title"
+            placeholder="e.g. Winter Solstice Study"
+            class="w-full text-xs p-2.5 rounded-xl border border-slate-200 dark:border-gray-800 bg-white dark:bg-[#0E1526] text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+          />
+        </div>
+        <div>
+          <label for="medium_select" class="block text-xs font-mono font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1">
+            Medium *
+          </label>
+          <select
+            name="medium"
+            id="medium_select"
+            class="w-full font-mono text-xs p-2.5 rounded-xl border border-slate-200 dark:border-gray-800 bg-white dark:bg-[#0E1526] text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            onchange="updateDefaultMime(this.value)"
+          >
+            {% for code, label in media_choices %}
+            <option value="{{ code }}">{{ label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+
+      <!-- Artist Identity & iyou_clar Auto-Fill Bridge -->
+      <div class="p-4 rounded-xl border border-indigo-500/30 bg-indigo-50/40 dark:bg-indigo-950/20 space-y-3">
+        <div class="flex items-center justify-between">
+          <label for="artist_handle_input" class="block text-xs font-mono font-bold uppercase tracking-wider text-indigo-700 dark:text-indigo-300">
+            Artist Handle on iyou_clar *
+          </label>
+          <span class="text-[11px] font-mono text-indigo-600 dark:text-indigo-400">Cross-Satellite Provenance</span>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <div class="relative flex-1">
+            <span class="absolute left-3 top-2.5 font-mono text-slate-400 text-xs select-none">@</span>
+            <input
+              type="text"
+              name="artist_handle"
+              id="artist_handle_input"
+              placeholder="elena_dance"
+              class="w-full pl-7 pr-3 py-2 text-xs font-mono rounded-xl border border-slate-300 dark:border-gray-700 bg-white dark:bg-[#0E1526] text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              onblur="autoLookupClarHandle()"
+            />
+          </div>
+          <button
+            type="button"
+            id="clar-lookup-btn"
+            onclick="manualLookupClarHandle()"
+            class="px-3.5 py-2 text-xs font-mono font-semibold rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white transition shrink-0 shadow-sm"
+          >
+            ⚡ Lookup on Clar
+          </button>
+        </div>
+
+        <!-- Dynamic Clar Attestation Preview Pill -->
+        <div id="clar-status-pill" class="hidden text-xs font-mono p-2.5 rounded-lg border"></div>
+
+        <!-- Hidden or Auto-Enriched Identity Metadata -->
+        <input type="hidden" name="artist_did" id="artist_did_input" value="" />
+        <input type="hidden" name="clar_creator_id" id="clar_creator_id_input" value="" />
+
+        <div>
+          <label for="artist_name_input" class="block text-xs font-mono text-slate-600 dark:text-slate-400 mb-1">
+            Artist Canonical Name (Auto-fetched or Manual Display Name)
+          </label>
+          <input
+            type="text"
+            name="artist_name"
+            id="artist_name_input"
+            placeholder="Elena Rostova"
+            class="w-full text-xs p-2 rounded-xl border border-slate-200 dark:border-gray-800 bg-white dark:bg-[#0E1526] text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+          />
+        </div>
+      </div>
+
+      <!-- Blossom BUD-01 Retrieval & Integrity Fields -->
+      <div class="space-y-4">
+        <div>
+          <label for="blossom_url_input" class="block text-xs font-mono font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1">
+            Blossom Download URL *
+          </label>
+          <input
+            type="url"
+            name="blossom_url"
+            id="blossom_url_input"
+            placeholder="https://blossom.iyou.me/download/b94d27b9934d3e08a52e52d7da7dabfac484efe37a5380ee9088f7ace2efcde9"
+            class="w-full font-mono text-xs p-2.5 rounded-xl border border-slate-200 dark:border-gray-800 bg-white dark:bg-[#0E1526] text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            oninput="handleBlossomUrlChange(this.value)"
+          />
+        </div>
+
+        <div>
+          <label for="blossom_sha256_input" class="block text-xs font-mono font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1">
+            Blossom SHA-256 Hash (64-Hex) *
+          </label>
+          <input
+            type="text"
+            name="blossom_sha256"
+            id="blossom_sha256_input"
+            maxlength="64"
+            placeholder="b94d27b9934d3e08a52e52d7da7dabfac484efe37a5380ee9088f7ace2efcde9"
+            class="w-full font-mono text-xs p-2.5 rounded-xl border border-slate-200 dark:border-gray-800 bg-white dark:bg-[#0E1526] text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            oninput="handleBlossomHashChange(this.value)"
+          />
+          <p class="text-[11px] font-mono text-slate-400 mt-1">
+            Cryptographic content-addressable SHA-256 identifier. Pasting either URL or Hash auto-syncs the other.
+          </p>
+        </div>
+      </div>
+
+      <!-- Dimensions, MIME & License -->
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div>
+          <label class="block text-xs font-mono font-bold text-slate-700 dark:text-slate-300 mb-1">Canvas Dimensions</label>
+          <input
+            type="text"
+            name="dimensions"
+            id="dimensions_input"
+            value="1920x1080"
+            class="w-full font-mono text-xs p-2 rounded-xl border border-slate-200 dark:border-gray-800 bg-white dark:bg-[#0E1526] text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+          />
+        </div>
+        <div>
+          <label class="block text-xs font-mono font-bold text-slate-700 dark:text-slate-300 mb-1">MIME Type</label>
+          <input
+            type="text"
+            name="mime_type"
+            id="mime_type_input"
+            value="image/png"
+            class="w-full font-mono text-xs p-2 rounded-xl border border-slate-200 dark:border-gray-800 bg-white dark:bg-[#0E1526] text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+          />
+        </div>
+        <div>
+          <label class="block text-xs font-mono font-bold text-slate-700 dark:text-slate-300 mb-1">License Label</label>
+          <input
+            type="text"
+            name="license_label"
+            value="All Rights Reserved"
+            class="w-full font-mono text-xs p-2 rounded-xl border border-slate-200 dark:border-gray-800 bg-white dark:bg-[#0E1526] text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+          />
+        </div>
+      </div>
+
+      <!-- Statement / Monograph -->
       <div>
-        <label for="kind_1063_json" class="block text-xs font-mono font-bold uppercase text-slate-700 dark:text-slate-300 mb-1">
-          Nostr Kind 1063 Event Payload (JSON)
+        <label class="block text-xs font-mono font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1">
+          Artist Statement &amp; Archival Monograph
+        </label>
+        <textarea
+          name="description"
+          rows="4"
+          placeholder="Exhibition context, technique, author notes..."
+          class="w-full text-xs p-3 rounded-xl border border-slate-200 dark:border-gray-800 bg-white dark:bg-[#0E1526] text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500 font-sans"
+        ></textarea>
+      </div>
+
+    </div>
+
+    <!-- =================================================================== -->
+    <!-- OPTION B: Nostr Kind 1063 JSON Ingestion                           -->
+    <!-- =================================================================== -->
+    <div id="section-optionB" class="space-y-4 hidden">
+      <div>
+        <label for="kind_1063_json" class="block text-xs font-mono font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1">
+          Raw Nostr Kind 1063 Event JSON *
         </label>
         <textarea
           name="kind_1063_json"
           id="kind_1063_json"
-          rows="10"
+          rows="12"
           placeholder='{
   "kind": 1063,
   "pubkey": "3bf0c63fcb93463407af97b5e0903dcc3cedb50a4d429cb7381d30528f374f3c",
@@ -53,79 +239,50 @@
     ["x", "b94d27b9934d3e08a52e52d7da7dabfac484efe37a5380ee9088f7ace2efcde9"],
     ["dim", "1920x1080"],
     ["summary", "Winter Solstice Masterwork"],
+    ["t", "dance"],
+    ["t", "illustration"],
     ["i", "clar:550e8400-e29b-41d4-a716-446655440000"]
   ],
-  "content": "Original digital painting authored in iyou_draw."
+  "content": "Original visual masterwork authored in iyou_draw."
 }'
           class="w-full font-mono text-xs p-3 rounded-xl border border-slate-200 dark:border-gray-800 bg-white dark:bg-[#0E1526] text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500"
         ></textarea>
         <p class="text-[11px] font-mono text-slate-400 mt-1">
-          Automatically extracts SHA-256 hash, URL, MIME, dimensions, and Clar creator ID.
+          Paste signed or unsigned Kind 1063 event. Automatically validates SHA-256 hash and tags.
         </p>
       </div>
 
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div>
-          <label class="block text-xs font-mono font-bold text-slate-700 dark:text-slate-300 mb-1">Artist Handle (@slug)</label>
-          <input type="text" name="artist_handle" placeholder="elena_dance" class="w-full font-mono text-xs p-2.5 rounded-xl border border-slate-200 dark:border-gray-800 bg-white dark:bg-[#0E1526] text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          <label class="block text-xs font-mono font-bold text-slate-700 dark:text-slate-300 mb-1">
+            Artist Handle Override (Optional)
+          </label>
+          <input
+            type="text"
+            name="artist_handle_b"
+            id="artist_handle_b"
+            placeholder="elena_dance"
+            class="w-full font-mono text-xs p-2 rounded-xl border border-slate-200 dark:border-gray-800 bg-white dark:bg-[#0E1526] text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+          />
         </div>
         <div>
-          <label class="block text-xs font-mono font-bold text-slate-700 dark:text-slate-300 mb-1">Artist Canonical Name</label>
-          <input type="text" name="artist_name" placeholder="Elena Rostova" class="w-full font-sans text-xs p-2.5 rounded-xl border border-slate-200 dark:border-gray-800 bg-white dark:bg-[#0E1526] text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          <label class="block text-xs font-mono font-bold text-slate-700 dark:text-slate-300 mb-1">
+            Title Override (Optional)
+          </label>
+          <input
+            type="text"
+            name="title_b"
+            id="title_b"
+            placeholder="Defaults to summary tag"
+            class="w-full text-xs p-2 rounded-xl border border-slate-200 dark:border-gray-800 bg-white dark:bg-[#0E1526] text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+          />
         </div>
       </div>
     </div>
 
-    <!-- Tab 2: Manual Metadata -->
-    <div id="tab-manual" class="space-y-4 hidden">
-      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <div>
-          <label class="block text-xs font-mono font-bold text-slate-700 dark:text-slate-300 mb-1">Title *</label>
-          <input type="text" name="title" id="manual_title" placeholder="Echoes of Solitude" class="w-full text-xs p-2.5 rounded-xl border border-slate-200 dark:border-gray-800 bg-white dark:bg-[#0E1526] text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500" />
-        </div>
-        <div>
-          <label class="block text-xs font-mono font-bold text-slate-700 dark:text-slate-300 mb-1">Medium *</label>
-          <select name="medium" class="w-full font-mono text-xs p-2.5 rounded-xl border border-slate-200 dark:border-gray-800 bg-white dark:bg-[#0E1526] text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
-            {% for code, label in media_choices %}
-            <option value="{{ code }}">{{ label }}</option>
-            {% endfor %}
-          </select>
-        </div>
-      </div>
-
-      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <div>
-          <label class="block text-xs font-mono font-bold text-slate-700 dark:text-slate-300 mb-1">Blossom SHA-256 Hash (64 hex) *</label>
-          <input type="text" name="blossom_sha256" placeholder="b94d27b9934d3e08a52e52d7da7dabfac484efe37a5380ee9088f7ace2efcde9" class="w-full font-mono text-xs p-2.5 rounded-xl border border-slate-200 dark:border-gray-800 bg-white dark:bg-[#0E1526] text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500" />
-        </div>
-        <div>
-          <label class="block text-xs font-mono font-bold text-slate-700 dark:text-slate-300 mb-1">Blossom Download URL *</label>
-          <input type="url" name="blossom_url" placeholder="https://blossom.iyou.me/download/b94d27...cde9" class="w-full font-mono text-xs p-2.5 rounded-xl border border-slate-200 dark:border-gray-800 bg-white dark:bg-[#0E1526] text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500" />
-        </div>
-      </div>
-
-      <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div>
-          <label class="block text-xs font-mono font-bold text-slate-700 dark:text-slate-300 mb-1">MIME Type</label>
-          <input type="text" name="mime_type" value="image/png" class="w-full font-mono text-xs p-2.5 rounded-xl border border-slate-200 dark:border-gray-800 bg-white dark:bg-[#0E1526] text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500" />
-        </div>
-        <div>
-          <label class="block text-xs font-mono font-bold text-slate-700 dark:text-slate-300 mb-1">Dimensions</label>
-          <input type="text" name="dimensions" value="1920x1080" class="w-full font-mono text-xs p-2.5 rounded-xl border border-slate-200 dark:border-gray-800 bg-white dark:bg-[#0E1526] text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500" />
-        </div>
-        <div>
-          <label class="block text-xs font-mono font-bold text-slate-700 dark:text-slate-300 mb-1">License Label</label>
-          <input type="text" name="license_label" value="All Rights Reserved" class="w-full font-mono text-xs p-2.5 rounded-xl border border-slate-200 dark:border-gray-800 bg-white dark:bg-[#0E1526] text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500" />
-        </div>
-      </div>
-
-      <div>
-        <label class="block text-xs font-mono font-bold text-slate-700 dark:text-slate-300 mb-1">Artist Statement / Monograph</label>
-        <textarea name="description" rows="4" placeholder="Archival commentary..." class="w-full text-xs p-2.5 rounded-xl border border-slate-200 dark:border-gray-800 bg-white dark:bg-[#0E1526] text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"></textarea>
-      </div>
-    </div>
-
-    <!-- Safety & Governance Invariants -->
+    <!-- =================================================================== -->
+    <!-- Safety & Youth Ring-Fence Declaration (Both Modes)                 -->
+    <!-- =================================================================== -->
     <div class="bg-slate-50 dark:bg-gray-900/50 p-4 rounded-xl border border-slate-200 dark:border-gray-800 space-y-3 font-mono text-xs">
       <div class="font-bold uppercase tracking-wider text-slate-500">Safety &amp; Youth Ring-Fence Declaration</div>
 
@@ -140,16 +297,26 @@
       </label>
 
       <div id="cw_text_container" class="hidden pl-6">
-        <input type="text" name="content_warning_text" placeholder="e.g. Flashing lighting, mature themes" class="w-full text-xs p-2 rounded-lg border border-amber-300 dark:border-amber-800/60 bg-white dark:bg-gray-950 text-slate-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-amber-500" />
+        <input
+          type="text"
+          name="content_warning_text"
+          placeholder="e.g. Flashing lighting, mature themes"
+          class="w-full text-xs p-2 rounded-lg border border-amber-300 dark:border-amber-800/60 bg-white dark:bg-gray-950 text-slate-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-amber-500 font-sans"
+        />
       </div>
     </div>
 
+    <!-- Submission Controls -->
     <div class="flex items-center justify-end gap-3 pt-4 border-t border-slate-200 dark:border-gray-800">
       <a href="{% url 'gallery' %}" class="px-4 py-2 rounded-xl text-xs font-mono font-semibold bg-slate-100 hover:bg-slate-200 dark:bg-gray-800 dark:hover:bg-gray-700 text-slate-700 dark:text-gray-300 transition">
         Cancel
       </a>
-      <button type="submit" class="px-5 py-2.5 rounded-xl text-xs font-mono font-bold bg-indigo-600 hover:bg-indigo-500 text-white shadow-md shadow-indigo-600/30 transition">
-        ⚡ Ingest &amp; Exhibit Artifact
+      <button
+        type="submit"
+        id="submit-exhibit-btn"
+        class="px-5 py-2.5 rounded-xl text-xs font-mono font-bold bg-indigo-600 hover:bg-indigo-500 text-white shadow-md shadow-indigo-600/30 transition flex items-center gap-2"
+      >
+        <span>⚡ Exhibit Masterwork</span>
       </button>
     </div>
   </form>
@@ -157,22 +324,27 @@
 </div>
 
 <script>
-  function switchTab(mode) {
-    const tab1063 = document.getElementById('tab-kind1063');
-    const tabManual = document.getElementById('tab-manual');
-    const btn1063 = document.getElementById('tab-btn-1063');
-    const btnManual = document.getElementById('tab-btn-manual');
+  let activeMode = 'optionA';
 
-    if (mode === 'kind1063') {
-      tab1063.classList.remove('hidden');
-      tabManual.classList.add('hidden');
-      btn1063.className = 'px-3 py-1.5 rounded-lg bg-indigo-600 text-white font-bold transition';
-      btnManual.className = 'px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-gray-800 text-slate-700 dark:text-gray-300 transition';
+  function switchTab(mode) {
+    activeMode = mode;
+    const secA = document.getElementById('section-optionA');
+    const secB = document.getElementById('section-optionB');
+    const btnA = document.getElementById('tab-btn-optionA');
+    const btnB = document.getElementById('tab-btn-optionB');
+    const kind1063Text = document.getElementById('kind_1063_json');
+
+    if (mode === 'optionA') {
+      secA.classList.remove('hidden');
+      secB.classList.add('hidden');
+      btnA.className = 'px-4 py-2 rounded-xl bg-indigo-600 text-white font-bold transition shadow-sm shadow-indigo-600/20 flex items-center gap-1.5';
+      btnB.className = 'px-4 py-2 rounded-xl bg-slate-100 dark:bg-gray-800 text-slate-700 dark:text-gray-300 transition hover:bg-slate-200 dark:hover:bg-gray-700 flex items-center gap-1.5';
+      if (kind1063Text) kind1063Text.value = '';
     } else {
-      tab1063.classList.add('hidden');
-      tabManual.classList.remove('hidden');
-      btnManual.className = 'px-3 py-1.5 rounded-lg bg-indigo-600 text-white font-bold transition';
-      btn1063.className = 'px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-gray-800 text-slate-700 dark:text-gray-300 transition';
+      secA.classList.add('hidden');
+      secB.classList.remove('hidden');
+      btnB.className = 'px-4 py-2 rounded-xl bg-indigo-600 text-white font-bold transition shadow-sm shadow-indigo-600/20 flex items-center gap-1.5';
+      btnA.className = 'px-4 py-2 rounded-xl bg-slate-100 dark:bg-gray-800 text-slate-700 dark:text-gray-300 transition hover:bg-slate-200 dark:hover:bg-gray-700 flex items-center gap-1.5';
     }
   }
 
@@ -184,5 +356,124 @@
       container.classList.add('hidden');
     }
   }
+
+  function updateDefaultMime(medium) {
+    const mimeInput = document.getElementById('mime_type_input');
+    if (!mimeInput) return;
+    if (medium === 'animation' || medium === 'dance_reel') {
+      mimeInput.value = 'video/mp4';
+    } else {
+      mimeInput.value = 'image/png';
+    }
+  }
+
+  function handleBlossomUrlChange(url) {
+    const hashInput = document.getElementById('blossom_sha256_input');
+    if (!hashInput || !url) return;
+    const parts = url.replace(/\/$/, '').split('/');
+    for (let part of parts) {
+      const clean = part.trim().toLowerCase();
+      if (/^[0-9a-f]{64}$/.test(clean)) {
+        hashInput.value = clean;
+        break;
+      }
+    }
+  }
+
+  function handleBlossomHashChange(hash) {
+    const urlInput = document.getElementById('blossom_url_input');
+    if (!urlInput || !hash) return;
+    const clean = hash.trim().toLowerCase();
+    if (/^[0-9a-f]{64}$/.test(clean) && !urlInput.value) {
+      urlInput.value = `https://blossom.iyou.me/download/${clean}`;
+    }
+  }
+
+  function manualLookupClarHandle() {
+    const handleInput = document.getElementById('artist_handle_input');
+    if (!handleInput) return;
+    lookupClarHandle(handleInput.value);
+  }
+
+  function autoLookupClarHandle() {
+    const handleInput = document.getElementById('artist_handle_input');
+    if (!handleInput) return;
+    const val = handleInput.value.trim();
+    if (val) {
+      lookupClarHandle(val);
+    }
+  }
+
+  function lookupClarHandle(handle) {
+    const clean = handle.replace(/^@/, '').trim();
+    const pill = document.getElementById('clar-status-pill');
+    const nameInput = document.getElementById('artist_name_input');
+    const didInput = document.getElementById('artist_did_input');
+    const clarIdInput = document.getElementById('clar_creator_id_input');
+    const btn = document.getElementById('clar-lookup-btn');
+
+    if (!clean) {
+      if (pill) pill.classList.add('hidden');
+      return;
+    }
+
+    if (btn) btn.textContent = '⌛ Checking...';
+
+    fetch(`/api/v1/clar-lookup/@${clean}/`)
+      .then(res => {
+        if (!res.ok) throw new Error('Not found');
+        return res.json();
+      })
+      .then(data => {
+        if (data.found) {
+          if (nameInput) nameInput.value = data.canonical_name || data.handle;
+          if (didInput) didInput.value = data.did || '';
+          if (clarIdInput) clarIdInput.value = data.id || '';
+
+          if (pill) {
+            pill.className = 'text-xs font-mono p-2.5 rounded-lg border bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-300 flex items-center justify-between';
+            pill.innerHTML = `
+              <div class="flex items-center gap-2">
+                <span class="text-sm">✓</span>
+                <div>
+                  <span class="font-bold">Attested Creator:</span> ${data.canonical_name} (@${data.handle})
+                  ${data.did ? `<div class="text-[10px] text-slate-500 dark:text-slate-400 truncate max-w-xs">${data.did}</div>` : ''}
+                </div>
+              </div>
+              <span class="px-2 py-0.5 rounded bg-emerald-500/20 font-bold text-[10px]">CLAR VERIFIED</span>
+            `;
+            pill.classList.remove('hidden');
+          }
+        }
+      })
+      .catch(() => {
+        if (pill) {
+          pill.className = 'text-xs font-mono p-2.5 rounded-lg border bg-amber-500/10 border-amber-500/30 text-amber-700 dark:text-amber-300 flex items-center justify-between';
+          pill.innerHTML = `
+            <span>⚠️ Handle @${clean} not indexed in clar. Local creator profile will be initialized.</span>
+          `;
+          pill.classList.remove('hidden');
+        }
+      })
+      .finally(() => {
+        if (btn) btn.textContent = '⚡ Lookup on Clar';
+      });
+  }
+
+  // Handle Option B override sync before submit
+  document.getElementById('exhibit-form').addEventListener('submit', function(e) {
+    if (activeMode === 'optionB') {
+      const handleB = document.getElementById('artist_handle_b');
+      const handleA = document.getElementById('artist_handle_input');
+      const titleB = document.getElementById('title_b');
+      const titleA = document.getElementById('manual_title');
+      if (handleB && handleB.value.trim()) {
+        handleA.value = handleB.value.trim();
+      }
+      if (titleB && titleB.value.trim()) {
+        titleA.value = titleB.value.trim();
+      }
+    }
+  });
 </script>
 {% endblock %}

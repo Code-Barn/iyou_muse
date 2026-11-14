@@ -7,6 +7,7 @@ from apps.core.auth_pkce import (
 )
 from apps.core.views import (
     artist_gallery_view,
+    clar_creator_lookup_api,
     collection_detail_view,
     collection_list_view,
     exhibit_artifact_view,
@@ -25,6 +26,18 @@ urlpatterns = [
     path("piece/<uuid:pk>/", piece_detail_view, name="piece_detail"),
     path("@<slug:handle>/", artist_gallery_view, name="artist_gallery"),
     path("exhibit/", exhibit_artifact_view, name="exhibit_artifact"),
+
+    # Cross-Satellite Clar Creator Lookup API
+    path(
+        "api/v1/clar-lookup/@<slug:handle>/",
+        clar_creator_lookup_api,
+        name="clar_creator_lookup",
+    ),
+    path(
+        "api/v1/clar-lookup/<slug:handle>/",
+        clar_creator_lookup_api,
+        name="clar_creator_lookup_plain",
+    ),
 
     # PWA Endpoints
     path("manifest.json", pwa_manifest, name="pwa_manifest"),
