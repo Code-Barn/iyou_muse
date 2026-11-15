@@ -531,3 +531,20 @@ class BrandAssetSuiteTestCase(TestCase):
         self.assertIn("rounded-2xl object-cover shadow-md", content)
         self.assertIn("rounded-2xl object-cover shadow-lg", content)
 
+
+class HealthProbeTestCase(TestCase):
+    """Cluster liveness and readiness probe verification."""
+
+    def test_healthz_endpoint(self):
+        response = self.client.get("/healthz/")
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertEqual(data["status"], "ok")
+        self.assertEqual(data["app"], "muse")
+        self.assertEqual(data["database"], "connected")
+
+        alias_resp = self.client.get("/health/")
+        self.assertEqual(alias_resp.status_code, 200)
+        self.assertEqual(alias_resp.json()["status"], "ok")
+
+

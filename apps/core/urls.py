@@ -12,12 +12,17 @@ from apps.core.views import (
     collection_list_view,
     exhibit_artifact_view,
     gallery_view,
+    healthz_view,
     piece_detail_view,
     pwa_manifest,
     pwa_sw,
 )
 
 urlpatterns = [
+    # Cluster Health Probes
+    path("healthz/", healthz_view, name="core_healthz"),
+    path("health/", healthz_view, name="core_health_alias"),
+
     # Archival Gallery Invariant (OMNI-CREATOR-SPEC-V1 §2.2)
     path("", gallery_view, name="gallery"),
     path("gallery/", gallery_view, name="gallery_alias"),
