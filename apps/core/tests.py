@@ -474,3 +474,60 @@ class AntiAlgorithmAndAntiNoiseInvariantTestCase(TestCase):
         # In testing/debug mode without override, it defaults to port 8004
         self.assertIn("8004", settings.CLAR_BASE_URL)
 
+
+class BrandAssetSuiteTestCase(TestCase):
+    """
+    Validates dual light/dark Libra+Eye branding, multi-res favicons, and PWA suite.
+    Conforms to BRAND_ASSET_STANDARDIZATION_SPEC.md and STANDARD_UI_SPECIFICATION.md.
+    """
+
+    def setUp(self):
+        from django.conf import settings
+
+        self.static_img = settings.BASE_DIR / "static" / "img"
+        self.docs_assets = settings.BASE_DIR / "docs" / "assets"
+        self.client = Client()
+
+    def test_archived_source_files_exist(self):
+        self.assertTrue((self.docs_assets / "muse_logo_light_source.jpeg").exists())
+        self.assertTrue((self.docs_assets / "muse_logo_dark_source.jpeg").exists())
+
+    def test_generated_brand_assets_dimensions(self):
+        from PIL import Image
+
+        assets = {
+            "logo_square_light.png": (512, 512),
+            "logo_square_dark.png": (512, 512),
+            "logo_square.png": (512, 512),
+            "logo_square_sm.png": (128, 128),
+            "icon-192.png": (192, 192),
+            "icon-512.png": (512, 512),
+        }
+        for name, expected_size in assets.items():
+            path = self.static_img / name
+            self.assertTrue(path.exists(), f"Missing brand asset {name}")
+            with Image.open(path) as img:
+                self.assertEqual(
+                    img.size,
+                    expected_size,
+                    f"Wrong size for {name}: {img.size} != {expected_size}",
+                )
+
+        favicon_path = self.static_img / "favicon.ico"
+        self.assertTrue(favicon_path.exists())
+
+    def test_dual_theme_reactive_logos_rendered_in_header_and_footer(self):
+        response = self.client.get(reverse("gallery"))
+        self.assertEqual(response.status_code, 200)
+        content = response.content.decode("utf-8")
+
+        # Layer 1 Header theme-reactive images
+        self.assertIn('src="/static/img/logo_square_light.png"', content)
+        self.assertIn('src="/static/img/logo_square_dark.png"', content)
+        self.assertIn("block dark:hidden", content)
+        self.assertIn("hidden dark:block", content)
+
+        # Layer 3 Footer mascot presentation
+        self.assertIn("rounded-2xl object-cover shadow-md", content)
+        self.assertIn("rounded-2xl object-cover shadow-lg", content)
+

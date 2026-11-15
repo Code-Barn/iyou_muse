@@ -1,103 +1,118 @@
-"""Generate canonical brand assets and favicons for iyou_muse with indigo/purple palette."""
+"""
+Process and generate standardized brand assets for iyou_muse.
+Conforms to BRAND_ASSET_STANDARDIZATION_SPEC.md and STANDARD_UI_SPECIFICATION.md.
+Archives Gemini-generated Libra+Eye source images to docs/assets/ and renders:
+- static/img/logo_square_light.png (512x512)
+- static/img/logo_square_dark.png (512x512)
+- static/img/logo_square.png (512x512 master fallback)
+- static/img/logo_square_sm.png (128x128 compact badge)
+- static/img/icon-192.png (192x192)
+- static/img/icon-512.png (512x512)
+- static/img/favicon.ico (16x16, 32x32, 48x48)
+"""
+
+import shutil
 from pathlib import Path
 
-from PIL import Image, ImageDraw
+from PIL import Image
 
-STATIC_IMG = Path(__file__).resolve().parent.parent / "static" / "img"
+REPO_ROOT = Path(__file__).resolve().parent.parent
+DOCS_ASSETS = REPO_ROOT / "docs" / "assets"
+STATIC_IMG = REPO_ROOT / "static" / "img"
+
+DOCS_ASSETS.mkdir(parents=True, exist_ok=True)
 STATIC_IMG.mkdir(parents=True, exist_ok=True)
 
-# Colors
-INDIGO_500 = (99, 102, 241)     # #6366F1
-INDIGO_600 = (79, 70, 229)     # #4F46E5
-INDIGO_700 = (67, 56, 202)     # #4338CA
-PURPLE_500 = (168, 85, 247)    # #A855F7
-ONYX_DARK = (11, 15, 25)       # #0B0F19
-WHITE = (255, 255, 255)
-SLATE_100 = (241, 245, 249)
+
+def archive_source_files() -> tuple[Path, Path]:
+    """Identify and archive light/dark source files into docs/assets/."""
+    target_light = DOCS_ASSETS / "muse_logo_light_source.jpeg"
+    target_dark = DOCS_ASSETS / "muse_logo_dark_source.jpeg"
+
+    # Candidates in repo root
+    cand_dark = REPO_ROOT / "Gemini_Generated_Image_ap5z2dap5z2dap5z.jpeg"
+    cand_light = REPO_ROOT / "Gemini_Generated_Image_uaidgruaidgruaid.jpeg"
+
+    if cand_light.exists():
+        shutil.copy2(cand_light, target_light)
+        cand_light.unlink()
+        print(f"Archived light source to {target_light} and cleaned root.")
+    elif not target_light.exists():
+        # Fallback search for any existing source
+        for f in REPO_ROOT.glob("Gemini_Generated_Image_*.jpeg"):
+            im = Image.open(f)
+            corner = im.getpixel((10, 10))
+            if sum(corner[:3]) > 600:  # Light background
+                shutil.copy2(f, target_light)
+                f.unlink()
+                print(f"Archived detected light source {f.name} to {target_light}.")
+                break
+
+    if cand_dark.exists():
+        shutil.copy2(cand_dark, target_dark)
+        cand_dark.unlink()
+        print(f"Archived dark source to {target_dark} and cleaned root.")
+    elif not target_dark.exists():
+        for f in REPO_ROOT.glob("Gemini_Generated_Image_*.jpeg"):
+            im = Image.open(f)
+            corner = im.getpixel((10, 10))
+            if sum(corner[:3]) < 200:  # Dark background
+                shutil.copy2(f, target_dark)
+                f.unlink()
+                print(f"Archived detected dark source {f.name} to {target_dark}.")
+                break
+
+    if not target_light.exists() or not target_dark.exists():
+        raise FileNotFoundError(
+            f"Source images missing. Light: {target_light.exists()}, Dark: {target_dark.exists()}"
+        )
+
+    return target_light, target_dark
 
 
-def draw_squircle_stamp(size=512, bg_color=ONYX_DARK, fg_color=INDIGO_500, dark_theme=True):
-    img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
-    draw = ImageDraw.Draw(img)
+def generate_assets(light_src_path: Path, dark_src_path: Path) -> None:
+    """Generate the standardized multi-resolution asset suite."""
+    im_light = Image.open(light_src_path).convert("RGBA")
+    im_dark = Image.open(dark_src_path).convert("RGBA")
 
-    # Rounded rectangle background
-    corner_radius = int(size * 0.22)
-    padding = int(size * 0.05)
-    rect = [padding, padding, size - padding, size - padding]
-    draw.rounded_rectangle(rect, radius=corner_radius, fill=bg_color)
+    # 1. logo_square_light.png (512x512)
+    light_512 = im_light.resize((512, 512), Image.Resampling.LANCZOS)
+    light_512.save(STATIC_IMG / "logo_square_light.png", "PNG", optimize=True)
+    light_512.save(STATIC_IMG / "logo_light.png", "PNG", optimize=True)
 
-    # Inner subtle border
-    border_width = max(2, int(size * 0.015))
-    draw.rounded_rectangle(rect, radius=corner_radius, outline=fg_color, width=border_width)
+    # 2. logo_square_dark.png (512x512)
+    dark_512 = im_dark.resize((512, 512), Image.Resampling.LANCZOS)
+    dark_512.save(STATIC_IMG / "logo_square_dark.png", "PNG", optimize=True)
+    dark_512.save(STATIC_IMG / "logo_dark.png", "PNG", optimize=True)
 
-    # Archival Exhibition / Museum Frame & Canvas symbol
-    cx, cy = size // 2, size // 2
-    frame_w = int(size * 0.25)
-    frame_h = int(size * 0.28)
+    # 3. logo_square.png (512x512 master fallback - cosmic dark)
+    dark_512.save(STATIC_IMG / "logo_square.png", "PNG", optimize=True)
 
-    # Outer museum easel / gallery frame
-    frame_rect = [cx - frame_w, cy - frame_h, cx + frame_w, cy + frame_h]
-    frame_corner = int(size * 0.04)
-    draw.rounded_rectangle(
-        frame_rect,
-        radius=frame_corner,
-        outline=fg_color,
-        width=max(2, int(size * 0.02)),
-        fill=None,
+    # 4. logo_square_sm.png (128x128 compact header badge)
+    dark_128 = im_dark.resize((128, 128), Image.Resampling.LANCZOS)
+    dark_128.save(STATIC_IMG / "logo_square_sm.png", "PNG", optimize=True)
+
+    # 5. icon-512.png & icon-192.png (PWA icons)
+    dark_512.save(STATIC_IMG / "icon-512.png", "PNG", optimize=True)
+    dark_192 = im_dark.resize((192, 192), Image.Resampling.LANCZOS)
+    dark_192.save(STATIC_IMG / "icon-192.png", "PNG", optimize=True)
+
+    # 6. favicon.ico (multi-resolution 16x16, 32x32, 48x48)
+    favicon_img = im_dark.resize((48, 48), Image.Resampling.LANCZOS)
+    favicon_img.save(
+        STATIC_IMG / "favicon.ico",
+        format="ICO",
+        sizes=[(16, 16), (32, 32), (48, 48)],
     )
 
-    # Inner artwork canvas motif: diagonal brush stroke / diamond
-    art_margin = int(size * 0.06)
-    inner_rect = [
-        cx - frame_w + art_margin,
-        cy - frame_h + art_margin,
-        cx + frame_w - art_margin,
-        cy + frame_h - art_margin,
-    ]
-    draw.rounded_rectangle(
-        inner_rect,
-        radius=int(frame_corner * 0.7),
-        fill=PURPLE_500 if dark_theme else INDIGO_600,
-    )
-
-    # Sovereign dot / star atop the frame
-    dot_radius = int(size * 0.035)
-    dot_x = cx
-    dot_y = cy - frame_h - int(size * 0.05)
-    draw.ellipse(
-        [dot_x - dot_radius, dot_y - dot_radius, dot_x + dot_radius, dot_y + dot_radius],
-        fill=WHITE if dark_theme else fg_color,
-    )
-
-    return img
+    print(f"Successfully generated brand assets in {STATIC_IMG}:")
+    for f in sorted(STATIC_IMG.glob("*.*")):
+        print(f" - {f.name} ({f.stat().st_size} bytes)")
 
 
 def main():
-    # 512x512
-    img_512 = draw_squircle_stamp(512, bg_color=ONYX_DARK, fg_color=INDIGO_500, dark_theme=True)
-    img_512.save(STATIC_IMG / "icon-512.png")
-    img_512.save(STATIC_IMG / "logo_square_dark.png")
-    img_512.save(STATIC_IMG / "logo_square.png")
-    img_512.save(STATIC_IMG / "logo_dark.png")
-
-    # Light version
-    img_light = draw_squircle_stamp(512, bg_color=SLATE_100, fg_color=INDIGO_600, dark_theme=False)
-    img_light.save(STATIC_IMG / "logo_square_light.png")
-    img_light.save(STATIC_IMG / "logo_light.png")
-
-    # 192x192
-    img_192 = draw_squircle_stamp(192, bg_color=ONYX_DARK, fg_color=INDIGO_500, dark_theme=True)
-    img_192.save(STATIC_IMG / "icon-192.png")
-
-    # 64x64
-    img_64 = draw_squircle_stamp(64, bg_color=ONYX_DARK, fg_color=INDIGO_500, dark_theme=True)
-    img_64.save(STATIC_IMG / "logo_square_sm.png")
-
-    # Favicon.ico
-    img_32 = draw_squircle_stamp(32, bg_color=ONYX_DARK, fg_color=INDIGO_500, dark_theme=True)
-    img_32.save(STATIC_IMG / "favicon.ico", format="ICO")
-
-    print(f"Generated brand assets in {STATIC_IMG}")
+    light_src, dark_src = archive_source_files()
+    generate_assets(light_src, dark_src)
 
 
 if __name__ == "__main__":
