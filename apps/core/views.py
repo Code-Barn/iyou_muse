@@ -10,7 +10,7 @@ from django.contrib import messages
 from django.core.paginator import Paginator
 from django.db import connection
 from django.db.models import Q
-from django.http import Http404, HttpRequest, HttpResponse, JsonResponse
+from django.http import FileResponse, Http404, HttpRequest, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_GET, require_http_methods
 
@@ -417,70 +417,43 @@ def clar_creator_lookup_api(request: HttpRequest, handle: str) -> JsonResponse:
 
 
 @require_GET
-def pwa_manifest(request: HttpRequest) -> HttpResponse:
-    """Returns dynamic PWA web app manifest."""
-    manifest_data = {
-        "name": "iyou_muse — Archival Exhibition Gallery",
-        "short_name": "iyou_muse",
-        "description": "Attribution-First Archival Exhibition Gallery for visual art & multimedia.",
-        "start_url": "/",
-        "display": "standalone",
-        "background_color": "#0B0F19",
-        "theme_color": "#6366F1",
-        "icons": [
-            {
-                "src": "/static/img/icon-192.png",
-                "sizes": "192x192",
-                "type": "image/png",
-            },
-            {
-                "src": "/static/img/icon-512.png",
-                "sizes": "512x512",
-                "type": "image/png",
-            },
-        ],
-    }
-    return HttpResponse(
-        json.dumps(manifest_data, indent=2),
-        content_type="application/manifest+json",
-    )
+def pwa_manifest_view(request: HttpRequest) -> HttpResponse:
+    """Returns PWA web app manifest from static/manifest.json."""
+    manifest_path = settings.BASE_DIR / "static" / "manifest.json"
+    if manifest_path.exists():
+        content = manifest_path.read_text(encoding="utf-8")
+        return HttpResponse(content, content_type="application/manifest+json")
+    raise Http404("Manifest not found")
+
+
+# Backward-compatible alias
+pwa_manifest = pwa_manifest_view
 
 
 @require_GET
-def pwa_sw(request: HttpRequest) -> HttpResponse:
-    """Returns PWA Service Worker."""
-    sw_code = """
-const CACHE_NAME = 'iyou-muse-cache-v1';
-const ASSETS_TO_CACHE = [
-  '/',
-  '/static/css/output.css',
-  '/static/img/logo_square_sm.png',
-  '/static/img/icon-192.png'
-];
+def pwa_service_worker_view(request: HttpRequest) -> HttpResponse:
+    """Returns PWA Service Worker script from static/js/sw.js."""
+    sw_path = settings.BASE_DIR / "static" / "js" / "sw.js"
+    if sw_path.exists():
+        content = sw_path.read_text(encoding="utf-8")
+        response = HttpResponse(content, content_type="application/javascript")
+        response["Service-Worker-Allowed"] = "/"
+        response["Cache-Control"] = "no-cache, no-store, must-revalidate"
+        return response
+    raise Http404("Service worker script not found")
 
-self.addEventListener('install', (e) => {
-  e.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS_TO_CACHE))
-  );
-  self.skipWaiting();
-});
 
-self.addEventListener('activate', (e) => {
-  e.waitUntil(
-    caches.keys().then((keys) => Promise.all(
-      keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))
-    ))
-  );
-  self.clients.claim();
-});
+# Backward-compatible alias
+pwa_sw = pwa_service_worker_view
 
-self.addEventListener('fetch', (e) => {
-  e.respondWith(
-    caches.match(e.request).then((res) => res || fetch(e.request))
-  );
-});
-"""
-    return HttpResponse(sw_code.strip(), content_type="application/javascript")
+
+@require_GET
+def favicon_view(request: HttpRequest) -> HttpResponse:
+    """Serves root favicon.ico."""
+    favicon_path = settings.BASE_DIR / "static" / "img" / "favicon.ico"
+    if favicon_path.exists():
+        return FileResponse(open(favicon_path, "rb"), content_type="image/x-icon")
+    raise Http404("Favicon not found")
 
 
 @require_GET

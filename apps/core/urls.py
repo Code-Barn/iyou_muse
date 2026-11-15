@@ -11,6 +11,7 @@ from apps.core.views import (
     collection_detail_view,
     collection_list_view,
     exhibit_artifact_view,
+    favicon_view,
     gallery_view,
     healthz_view,
     piece_detail_view,
@@ -45,6 +46,7 @@ urlpatterns = [
     ),
 
     # PWA Endpoints
+    path("favicon.ico", favicon_view, name="pwa_favicon"),
     path("manifest.json", pwa_manifest, name="pwa_manifest"),
     path("sw.js", pwa_sw, name="pwa_sw"),
 

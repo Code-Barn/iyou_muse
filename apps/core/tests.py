@@ -531,6 +531,47 @@ class BrandAssetSuiteTestCase(TestCase):
         self.assertIn("rounded-2xl object-cover shadow-md", content)
         self.assertIn("rounded-2xl object-cover shadow-lg", content)
 
+    def test_logo_square_light_mode_master_fallback(self):
+        """Verifies logo_square.png is generated from crisp light-mode emblem."""
+        light_path = self.static_img / "logo_square_light.png"
+        master_path = self.static_img / "logo_square.png"
+        self.assertEqual(light_path.read_bytes(), master_path.read_bytes())
+
+    def test_root_favicon_manifest_and_sw_endpoints(self):
+        """Verifies root routes for favicon.ico, manifest.json, and sw.js."""
+        fav_res = self.client.get("/favicon.ico")
+        self.assertEqual(fav_res.status_code, 200)
+        self.assertEqual(fav_res["Content-Type"], "image/x-icon")
+
+        manifest_res = self.client.get("/manifest.json")
+        self.assertEqual(manifest_res.status_code, 200)
+        self.assertIn("application/manifest+json", manifest_res["Content-Type"])
+        self.assertIn("iyou_muse", manifest_res.content.decode("utf-8"))
+
+        sw_res = self.client.get("/sw.js")
+        self.assertEqual(sw_res.status_code, 200)
+        self.assertIn("application/javascript", sw_res["Content-Type"])
+        self.assertEqual(sw_res.get("Service-Worker-Allowed"), "/")
+        self.assertIn("iyou-muse-cache-v1", sw_res.content.decode("utf-8"))
+
+    def test_zero_flash_theme_and_pwa_head_tags(self):
+        """Verifies zero-flash theme script, head links, and service worker registration."""
+        response = self.client.get(reverse("gallery"))
+        self.assertEqual(response.status_code, 200)
+        html = response.content.decode("utf-8")
+
+        self.assertIn("localStorage.getItem('iyou_theme')", html)
+        self.assertIn('<link rel="icon" type="image/x-icon" href="/static/img/favicon.ico">', html)
+        self.assertIn(
+            '<link rel="apple-touch-icon" sizes="192x192" href="/static/img/icon-192.png">',
+            html,
+        )
+        self.assertIn('<link rel="manifest" href="/manifest.json">', html)
+        self.assertIn('<meta name="theme-color" content="#6366F1">', html)
+        self.assertIn('src="/static/js/theme.js"', html)
+        self.assertIn("navigator.serviceWorker.register('/sw.js'", html)
+
+
 
 class HealthProbeTestCase(TestCase):
     """Cluster liveness and readiness probe verification."""
