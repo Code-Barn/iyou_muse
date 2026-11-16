@@ -72,6 +72,12 @@
   <!-- Youth Ring-Fencing Interstitial Guard Modal -->
   {% include "includes/_interstitial_guard_modal.html" %}
 
+  <script>
+    window.CLAR_BASE_URL = "{{ clar_base_url|default:'https://clar.iyou.me' }}";
+  </script>
+  <!-- CLAR Typeahead Search -->
+  <script src="{% static 'js/clar_typeahead.js' %}"></script>
+
   <!-- Theme Toggle Controller -->
   <script src="{% static 'js/theme.js' %}"></script>
 
